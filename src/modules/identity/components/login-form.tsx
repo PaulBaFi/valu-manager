@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { Loader2, LogIn } from "lucide-react";
 
 import { loginAction } from "../actions/login.action";
@@ -13,6 +14,7 @@ import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -27,15 +29,15 @@ export function LoginForm() {
   return (
     <Card className="w-full">
       <CardHeader className="gap-2">
-        <CardTitle className="text-2xl sm:text-3xl font-bold">
+        <CardTitle className="text-2xl font-bold sm:text-3xl">
           Iniciar sesión
         </CardTitle>
         <CardDescription className="text-base">
-          Ingresa tus credenciales para acceder a VALÚ Manager.
+          Ingresa tus credenciales para acceder al sistema.
         </CardDescription>
       </CardHeader>
 
-      <hr />
+      <hr className="border-line-base" />
 
       <CardContent>
         <form action={formAction} className="space-y-4">
@@ -50,14 +52,20 @@ export function LoginForm() {
               required
             />
             {state.errors?.email && (
-              <p className="text-sm text-destructive">
-                {state.errors.email[0]}
-              </p>
+              <p className="text-sm text-danger-600">{state.errors.email[0]}</p>
             )}
           </div>
 
-          <div className="space-y-2 mb-8">
-            <Label htmlFor="password">Contraseña</Label>
+          <div className="mb-6 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="password">Contraseña</Label>
+              <Link
+                href="/forgot-password"
+                className="text-sm font-medium text-primary-600 transition-colors hover:text-primary-500 hover:underline underline-offset-4"
+              >
+                ¿Olvidaste tu contraseña?
+              </Link>
+            </div>
             <Input
               id="password"
               name="password"
@@ -67,7 +75,7 @@ export function LoginForm() {
               required
             />
             {state.errors?.password && (
-              <p className="text-sm text-destructive">
+              <p className="text-sm text-danger-600">
                 {state.errors.password[0]}
               </p>
             )}
@@ -94,6 +102,18 @@ export function LoginForm() {
           </Button>
         </form>
       </CardContent>
+
+      <CardFooter className="justify-center">
+        <p className="text-sm text-ink-body">
+          ¿No tienes una cuenta?{" "}
+          <Link
+            href="/register"
+            className="font-semibold text-primary-600 transition-colors hover:text-primary-500 hover:underline underline-offset-4"
+          >
+            Registrarse
+          </Link>
+        </p>
+      </CardFooter>
     </Card>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { Loader2, UserPlus } from "lucide-react";
 
 import { registerAction } from "../actions/register.action";
@@ -13,6 +14,7 @@ import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -27,15 +29,19 @@ export function RegisterForm() {
   return (
     <Card className="w-full">
       <CardHeader className="gap-2">
-        <CardTitle className="text-2xl sm:text-3xl font-bold">
-          Crear cuenta
+        <CardTitle className="text-2xl font-bold sm:text-3xl">
+          Crea una cuenta
         </CardTitle>
         <CardDescription className="text-base">
-          Completa tus datos para registrarte en VALÚ Manager.
+          Registra tus datos reales para crear tu cuenta,{" "}
+          <b className="font-semibold text-ink-heading">
+            si eres personal de la empresa
+          </b>
+          , comunícate con el administrador para tu acceso.
         </CardDescription>
       </CardHeader>
 
-      <hr />
+      <hr className="border-line-base" />
 
       <CardContent>
         <form action={formAction} className="space-y-4">
@@ -50,7 +56,7 @@ export function RegisterForm() {
                 required
               />
               {state.errors?.firstName && (
-                <p className="text-sm text-destructive">
+                <p className="text-sm text-danger-600">
                   {state.errors.firstName[0]}
                 </p>
               )}
@@ -66,7 +72,7 @@ export function RegisterForm() {
                 required
               />
               {state.errors?.lastName && (
-                <p className="text-sm text-destructive">
+                <p className="text-sm text-danger-600">
                   {state.errors.lastName[0]}
                 </p>
               )}
@@ -85,7 +91,7 @@ export function RegisterForm() {
                 required
               />
               {state.errors?.email && (
-                <p className="text-sm text-destructive">
+                <p className="text-sm text-danger-600">
                   {state.errors.email[0]}
                 </p>
               )}
@@ -101,14 +107,14 @@ export function RegisterForm() {
                 autoComplete="tel"
               />
               {state.errors?.phone && (
-                <p className="text-sm text-destructive">
+                <p className="text-sm text-danger-600">
                   {state.errors.phone[0]}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 mb-8">
+          <div className="mb-8 grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="password">Contraseña</Label>
               <Input
@@ -120,7 +126,7 @@ export function RegisterForm() {
                 required
               />
               {state.errors?.password && (
-                <p className="text-sm text-destructive">
+                <p className="text-sm text-danger-600">
                   {state.errors.password[0]}
                 </p>
               )}
@@ -137,7 +143,7 @@ export function RegisterForm() {
                 required
               />
               {state.errors?.confirmPassword && (
-                <p className="text-sm text-destructive">
+                <p className="text-sm text-danger-600">
                   {state.errors.confirmPassword[0]}
                 </p>
               )}
@@ -170,6 +176,18 @@ export function RegisterForm() {
           </Button>
         </form>
       </CardContent>
+
+      <CardFooter className="justify-center">
+        <p className="text-sm text-ink-body">
+          ¿Ya tienes una cuenta?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-primary-600 transition-colors hover:text-primary-500 hover:underline underline-offset-4"
+          >
+            Iniciar sesión
+          </Link>
+        </p>
+      </CardFooter>
     </Card>
   );
 }
