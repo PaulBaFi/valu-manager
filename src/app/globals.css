@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta);
+
+  --color-base-white: #ffffff;
+
+  --color-primary-100: #edf3e8;
+  --color-primary-500: #87a96b;
+  --color-primary-600: #55733e;
+
+  --color-secondary-500: #5a3e2b;
+  --color-secondary-600: #2e1f15;
+
+  --color-tertiary-500: #d5851f;
+  --color-tertiary-600: #a86411;
+
+  --color-surface-base: #faf8f5;
+  --color-surface-accent: #f2efe9;
+  --color-surface-card: #ffffff;
+
+  --color-line-base: #e2dbd0;
+  --color-line-accent: #cbbfa9;
+
+  --color-ink-heading: #2e1f15;
+  --color-ink-body: #6b584b;
+  --color-ink-label: #a3968c;
+
+  --color-success-50: #e8f3e5;
+  --color-success-400: #b8d6ae;
+  --color-success-600: #3f6b2b;
+
+  --color-alert-50: #fdf3e4;
+  --color-alert-400: #f0ce9a;
+  --color-alert-600: #9a5b0b;
+
+  --color-danger-50: #fceae8;
+  --color-danger-400: #ebb4ae;
+  --color-danger-600: #a62b21;
+
+  --color-info-50: #eaf1f5;
+  --color-info-400: #b8d1e0;
+  --color-info-600: #2b5b78;
+}
+
+@layer base {
+  * {
+    @apply border-line-base;
+  }
+
+  body {
+    @apply bg-surface-base text-ink-body font-sans antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply text-ink-heading;
+  }
+}
