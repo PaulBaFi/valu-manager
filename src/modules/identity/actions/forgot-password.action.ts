@@ -1,7 +1,7 @@
 "use server";
 
 import { forgotPasswordSchema } from "../schemas/forgot-password.schema";
-import { sendPasswordResetEmail } from "../services/forgot-password.service";
+import { sendPasswordRecoveryEmail } from "../services/forgot-password.service";
 import type { ForgotPasswordState } from "../types/forgot-password.types";
 
 export async function forgotPasswordAction(
@@ -21,7 +21,7 @@ export async function forgotPasswordAction(
   }
 
   try {
-    await sendPasswordResetEmail(result.data);
+    await sendPasswordRecoveryEmail(result.data.email);
 
     return {
       success: true,

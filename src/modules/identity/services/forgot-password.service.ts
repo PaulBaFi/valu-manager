@@ -1,7 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import type { ForgotPasswordInput } from "../schemas/forgot-password.schema";
 
-export async function sendPasswordResetEmail(input: ForgotPasswordInput) {
+export async function sendPasswordRecoveryEmail(email: string) {
   const supabase = await createClient();
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL;
@@ -10,11 +9,17 @@ export async function sendPasswordResetEmail(input: ForgotPasswordInput) {
     throw new Error("Falta configurar NEXT_PUBLIC_APP_URL.");
   }
 
-  const { error } = await supabase.auth.resetPasswordForEmail(input.email, {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${appUrl}/auth/callback?next=/reset-password`,
   });
 
   if (error) {
-    throw new Error("No se pudo procesar la solicitud. Inténtalo nuevamente.");
+    console.error("[AUTH-05] Error de Supabase:", {
+      message: error.message,
+      status: error.status,
+      code: error.code,
+    });
+
+    throw new Error("No se pudo enviar el correo de recuperación.");
   }
 }
