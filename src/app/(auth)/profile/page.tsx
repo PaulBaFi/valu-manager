@@ -17,7 +17,7 @@ async function ProfileContent() {
     <main className="mx-auto flex h-screen w-full max-w-2xl flex-col items-start space-y-6 p-6">
       <div>
         <h1 className="text-2xl font-bold">Mi perfil</h1>
-        <p className="text-muted-foreground">
+        <p className="text-ink-body">
           Administra tu información personal.
         </p>
       </div>
