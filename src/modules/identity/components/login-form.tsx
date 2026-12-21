@@ -82,7 +82,7 @@ export function LoginForm() {
           </div>
 
           {state.message && (
-            <Alert variant={state.success ? "default" : "destructive"}>
+            <Alert variant={state.success ? "success" : "destructive"}>
               <AlertDescription>{state.message}</AlertDescription>
             </Alert>
           )}

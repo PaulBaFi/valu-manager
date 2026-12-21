@@ -2,13 +2,13 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { KeyRound, Loader2, LockKeyhole } from "lucide-react";
+import { Loader2, LockKeyhole } from "lucide-react";
 
 import { resetPasswordAction } from "../actions/reset-password.action";
 import { initialResetPasswordState } from "../types/reset-password.types";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 export function ResetPasswordForm() {
   const [state, formAction, isPending] = useActionState(
@@ -82,17 +83,15 @@ export function ResetPasswordForm() {
           </div>
 
           {state.message && (
-            <Alert variant={state.success ? "default" : "destructive"}>
+            <Alert variant={state.success ? "success" : "destructive"}>
               <AlertDescription>{state.message}</AlertDescription>
             </Alert>
           )}
 
           {state.success ? (
-            <Button asChild className="w-full">
-              <Link href="/login">
-                Ir al inicio de sesión
-              </Link>
-            </Button>
+            <Link href="/login" className={cn(buttonVariants(), "w-full")}>
+              Ir al inicio de sesión
+            </Link>
           ) : (
             <Button type="submit" className="w-full" disabled={isPending}>
               {isPending ? (
