@@ -21,7 +21,7 @@ export default async function EditCustomerPage({
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6">
+    <div className="mx-auto w-full max-w-5xl space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight text-ink-heading sm:text-3xl">
           Editar cliente

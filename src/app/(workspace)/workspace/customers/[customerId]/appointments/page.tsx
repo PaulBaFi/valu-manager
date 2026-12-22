@@ -29,7 +29,7 @@ export default async function CustomerAppointmentsPage({
   const fullName = `${customer.first_name} ${customer.last_name}`;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-5xl space-y-6">
       <div>
         <Link
           href={`/workspace/customers/${customerId}`}

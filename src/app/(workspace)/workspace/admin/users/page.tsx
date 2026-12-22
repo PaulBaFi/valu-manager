@@ -13,7 +13,7 @@ export default async function AdminUsersPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-7xl space-y-6">
       <div className="space-y-0.5">
         <h1 className="text-2xl font-bold tracking-tight text-ink-heading sm:text-3xl">
           Gestión de usuarios

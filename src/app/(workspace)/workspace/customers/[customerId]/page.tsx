@@ -9,6 +9,8 @@ import {
   Mail,
   Phone,
   UserRound,
+  Wallet,
+  MessageSquareText,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -53,11 +55,10 @@ export default async function CustomerHistoryPage({
   }
 
   const { customer, sessions, total } = result;
-
   const fullName = `${customer.first_name} ${customer.last_name}`;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-5xl space-y-6">
       <div>
         <Link
           href="/workspace/customers"
@@ -87,6 +88,33 @@ export default async function CustomerHistoryPage({
               Ver citas
             </Link>
 
+            <Link
+              href={`/workspace/customers/${customer.id}/payments`}
+              className="inline-flex items-center gap-2 rounded-xl border border-line-base bg-surface-card px-4 py-2 text-sm font-medium text-ink-heading transition-colors hover:bg-surface-accent"
+            >
+              <Wallet className="size-4" />
+              Ver pagos y saldos
+            </Link>
+
+            <Link
+              href={`/workspace/customers/${customer.id}/notes`}
+              className="inline-flex items-center gap-2 rounded-xl border border-line-base bg-surface-card px-4 py-2 text-sm font-medium text-ink-heading transition-colors hover:bg-surface-accent"
+            >
+              <MessageSquareText className="size-4" />
+              Observaciones
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <Card className="gap-4">
+        <CardHeader>
+          <CardTitle className="flex gap-8 items-center justify-between">
+            <div className="flex items-center gap-2 text-base">
+              <UserRound className="size-5 text-primary-600" />
+              Información del cliente
+            </div>
+
             <Badge
               variant="outline"
               className={
@@ -97,15 +125,6 @@ export default async function CustomerHistoryPage({
             >
               {customer.is_active ? "Cliente activo" : "Cliente inactivo"}
             </Badge>
-          </div>
-        </div>
-      </div>
-
-      <Card className="gap-4">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <UserRound className="size-5 text-primary-600" />
-            Información del cliente
           </CardTitle>
         </CardHeader>
 

@@ -7,11 +7,8 @@ import { createCustomerAction } from "../actions/create-customer.action";
 import { initialCustomerActionState } from "../types/customer-action.types";
 import { documentTypes } from "../schemas/customer.schema";
 
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 
 export function CustomerForm() {
   const [state, formAction, isPending] = useActionState(
@@ -200,7 +198,17 @@ export function CustomerForm() {
             </div>
           )}
 
-          <div className="flex justify-end">
+          <div className="flex gap-2 items-center justify-end">
+            <Link
+              href="/workspace/customers"
+              className={cn(
+                buttonVariants({ variant: "ghost" }),
+                "w-fit shrink-0",
+              )}
+            >
+              Cancelar
+            </Link>
+
             <Button type="submit" disabled={isPending}>
               {isPending ? (
                 <>
