@@ -108,7 +108,7 @@ export default async function CustomerAppointmentsPage({
           </div>
 
           <div>
-            <p className="text-xs text-ink-label">Citas registradas</p>
+            <p className="text-xs text-ink-label">Citas mostradas</p>
             <p className="text-2xl font-bold tabular-nums text-ink-heading">
               {result.total}
             </p>

@@ -64,15 +64,6 @@ function formatTime(value: string) {
   }).format(new Date(value));
 }
 
-function formatCurrency(value: number | null) {
-  if (value === null) return "No especificado";
-
-  return new Intl.NumberFormat("es-PE", {
-    style: "currency",
-    currency: "PEN",
-  }).format(value);
-}
-
 function getStatusLabel(status: string | null) {
   if (!status) return "Sin estado";
 
@@ -161,22 +152,6 @@ function AppointmentCard({
                 Sin asignación registrada
               </p>
             )}
-          </div>
-        </div>
-
-        <div className="grid gap-3 border-t border-line-base pt-3 sm:grid-cols-2">
-          <div>
-            <p className="text-xs text-ink-label">Total cotizado</p>
-            <p className="mt-1 font-semibold text-ink-heading">
-              {formatCurrency(appointment.quoted_total)}
-            </p>
-          </div>
-
-          <div>
-            <p className="text-xs text-ink-label">Total final</p>
-            <p className="mt-1 font-semibold text-ink-heading">
-              {formatCurrency(appointment.final_total)}
-            </p>
           </div>
         </div>
       </CardContent>

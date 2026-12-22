@@ -9,8 +9,6 @@ type CustomerRow = Pick<
   "id" | "first_name" | "last_name" | "phone" | "email" | "is_active"
 >;
 
-type AppointmentRow = Database["public"]["Tables"]["appointments"]["Row"];
-
 export interface CustomerAppointment {
   id: string;
   appointment_number: number;
@@ -44,25 +42,12 @@ export async function getCustomerAppointments(
 
   const admin = createAdminClient();
 
-  const { data: customer, error: customerError } = await admin
-    .from("customers")
-    .select("id, first_name, last_name, phone, email, is_active")
-    .eq("id", customerId)
-    .maybeSingle();
-
-  if (customerError) {
-    throw new Error("No se pudo consultar el cliente.");
-  }
-
-  if (!customer) {
-    return null;
-  }
-
-  let allowedAppointmentIds: string[] | null = null;
-
   const canViewAllAppointments =
     context.roles.includes("admin") || context.roles.includes("receptionist");
 
+  let allowedAppointmentIds: string[] | null = null;
+
+  // Los especialistas solo pueden consultar citas que tengan asignadas.
   if (!canViewAllAppointments) {
     const { data: specialist, error: specialistError } = await admin
       .from("specialists")
@@ -75,11 +60,7 @@ export async function getCustomerAppointments(
     }
 
     if (!specialist) {
-      return {
-        customer,
-        appointments: [],
-        total: 0,
-      };
+      return null;
     }
 
     const { data: assignments, error: assignmentsError } = await admin
@@ -110,48 +91,59 @@ export async function getCustomerAppointments(
     ];
 
     if (allowedAppointmentIds.length === 0) {
-      return {
-        customer,
-        appointments: [],
-        total: 0,
-      };
+      return null;
     }
   }
 
+  // Primero se comprueba que el usuario pueda consultar citas de este cliente.
   let appointmentsQuery = admin
     .from("appointments")
     .select(
       `
         id,
         appointment_number,
-        customer_id,
         starts_at,
         ends_at,
         status,
-        source,
+        source
       `,
     )
     .eq("customer_id", customerId)
     .order("starts_at", { ascending: false })
     .limit(APPOINTMENTS_LIMIT);
 
-  if (allowedAppointmentIds) {
+  if (allowedAppointmentIds !== null) {
     appointmentsQuery = appointmentsQuery.in("id", allowedAppointmentIds);
   }
 
-  const { data: appointmentRecords, error: appointmentsError } =
+  const { data: appointments, error: appointmentsError } =
     await appointmentsQuery;
 
   if (appointmentsError) {
     throw new Error("No se pudieron consultar las citas del cliente.");
   }
 
-  const appointments = (appointmentRecords ?? []) as Pick<
-    AppointmentRow,
-    "id" | "appointment_number" | "starts_at" | "ends_at" | "status" | "source"
-  >[];
+  // No revelar datos del cliente a un especialista sin citas asignadas.
+  if (!canViewAllAppointments && (!appointments || appointments.length === 0)) {
+    return null;
+  }
 
-  if (appointments.length === 0) {
+  // Solo después de validar el acceso se consultan los datos del cliente.
+  const { data: customer, error: customerError } = await admin
+    .from("customers")
+    .select("id, first_name, last_name, phone, email, is_active")
+    .eq("id", customerId)
+    .maybeSingle();
+
+  if (customerError) {
+    throw new Error("No se pudo consultar el cliente.");
+  }
+
+  if (!customer) {
+    return null;
+  }
+
+  if (!appointments || appointments.length === 0) {
     return {
       customer,
       appointments: [],
@@ -210,10 +202,11 @@ export async function getCustomerAppointments(
       )
       .map((assignment) => {
         const relation = assignment.specialists;
-
         const specialist = Array.isArray(relation) ? relation[0] : relation;
 
-        if (!specialist) return null;
+        if (!specialist) {
+          return null;
+        }
 
         return `${specialist.first_name} ${specialist.last_name}`.trim();
       })
