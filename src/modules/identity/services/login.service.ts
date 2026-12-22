@@ -18,6 +18,12 @@ function isAppRole(role: string): role is AppRole {
   ].includes(role);
 }
 
+async function closeCurrentSession(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+) {
+  await supabase.auth.signOut({ scope: "local" });
+}
+
 export async function loginUser(input: LoginInput): Promise<string> {
   const supabase = await createClient();
 
@@ -36,7 +42,7 @@ export async function loginUser(input: LoginInput): Promise<string> {
   const userId = claimsData?.claims?.sub;
 
   if (claimsError || typeof userId !== "string") {
-    await supabase.auth.signOut();
+    await closeCurrentSession(supabase);
     throw new Error("No se pudo verificar tu sesión.");
   }
 
@@ -47,12 +53,12 @@ export async function loginUser(input: LoginInput): Promise<string> {
     .maybeSingle();
 
   if (profileError || !profile) {
-    await supabase.auth.signOut();
+    await closeCurrentSession(supabase);
     throw new Error("No se pudo verificar tu perfil.");
   }
 
   if (!profile.is_active) {
-    await supabase.auth.signOut();
+    await closeCurrentSession(supabase);
     throw new Error("Tu cuenta está desactivada. Contacta al administrador.");
   }
 
@@ -64,14 +70,14 @@ export async function loginUser(input: LoginInput): Promise<string> {
     .eq("user_id", userId);
 
   if (assignmentsError) {
-    await supabase.auth.signOut();
+    await closeCurrentSession(supabase);
     throw new Error("No se pudieron verificar tus permisos.");
   }
 
   const roleIds = (assignments ?? []).map((assignment) => assignment.role_id);
 
   if (roleIds.length === 0) {
-    await supabase.auth.signOut();
+    await closeCurrentSession(supabase);
     throw new Error("Tu cuenta no tiene un rol asignado.");
   }
 
@@ -81,14 +87,14 @@ export async function loginUser(input: LoginInput): Promise<string> {
     .in("id", roleIds);
 
   if (rolesError) {
-    await supabase.auth.signOut();
+    await closeCurrentSession(supabase);
     throw new Error("No se pudieron verificar tus permisos.");
   }
 
   const roles = (roleRecords ?? []).map((role) => role.code).filter(isAppRole);
 
   if (roles.length === 0) {
-    await supabase.auth.signOut();
+    await closeCurrentSession(supabase);
     throw new Error("Tu cuenta no tiene un rol válido.");
   }
 
