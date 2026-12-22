@@ -1,23 +1,14 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { requireActiveIdentity } from "./session-guard.service";
 import type {
   AvailableRole,
   UserRoleManagement,
 } from "../types/user-roles.types";
 
 export async function assertUsersManagePermission(): Promise<string> {
-  const supabase = await createClient();
-
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
-
-  const actorId = claimsData?.claims?.sub;
-
-  if (claimsError || typeof actorId !== "string") {
-    throw new Error("Tu sesión ha expirado.");
-  }
+  const { userId: actorId } = await requireActiveIdentity();
 
   const admin = createAdminClient();
 

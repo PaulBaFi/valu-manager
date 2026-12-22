@@ -1,24 +1,9 @@
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
-
-async function getAuthenticatedClient() {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase.auth.getClaims();
-
-  const userId = data?.claims?.sub;
-  const sessionId = data?.claims?.session_id;
-
-  if (error || typeof userId !== "string" || typeof sessionId !== "string") {
-    throw new Error("Tu sesión ha expirado. Inicia sesión nuevamente.");
-  }
-
-  return supabase;
-}
+import { requireActiveIdentity } from "./session-guard.service";
 
 export async function logoutOtherSessions(): Promise<void> {
-  const supabase = await getAuthenticatedClient();
+  const { supabase } = await requireActiveIdentity();
 
   const { error } = await supabase.auth.signOut({
     scope: "others",
@@ -30,7 +15,7 @@ export async function logoutOtherSessions(): Promise<void> {
 }
 
 export async function logoutAllSessions(): Promise<void> {
-  const supabase = await getAuthenticatedClient();
+  const { supabase } = await requireActiveIdentity();
 
   const { error } = await supabase.auth.signOut({
     scope: "global",

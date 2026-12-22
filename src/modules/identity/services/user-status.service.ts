@@ -1,22 +1,13 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { requireActiveIdentity } from "./session-guard.service";
 
 export async function updateUserAccountStatus(
   userId: string,
   isActive: boolean,
 ): Promise<void> {
-  const supabase = await createClient();
-
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
-
-  const actorId = claimsData?.claims?.sub;
-
-  if (claimsError || typeof actorId !== "string") {
-    throw new Error("Tu sesión ha expirado.");
-  }
+  const { userId: actorId, supabase } = await requireActiveIdentity();
 
   if (actorId === userId) {
     throw new Error("No puedes cambiar el estado de tu propia cuenta.");
@@ -38,8 +29,8 @@ export async function updateUserAccountStatus(
     );
   }
 
-  // PostgreSQL valida users.manage mediante RLS
-  // y protege al último administrador mediante un trigger.
+  // RLS valida users.manage y el trigger protege
+  // al último administrador activo.
   const { data: updatedProfile, error: updateProfileError } = await supabase
     .from("profiles")
     .update({ is_active: isActive })

@@ -1,19 +1,15 @@
-import { createClient } from "@/lib/supabase/server";
+import "server-only";
+
+import { requireActiveIdentity } from "./session-guard.service";
 import type { UpdateProfileInput } from "../schemas/update-profile.schema";
 
 export async function getCurrentProfile() {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase.auth.getClaims();
-
-  if (error || !data?.claims?.sub) {
-    throw new Error("No se pudo verificar la sesión.");
-  }
+  const { userId, supabase } = await requireActiveIdentity();
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("id, first_name, last_name, phone, avatar_url")
-    .eq("id", data.claims.sub)
+    .eq("id", userId)
     .single();
 
   if (profileError || !profile) {
@@ -23,14 +19,10 @@ export async function getCurrentProfile() {
   return profile;
 }
 
-export async function updateCurrentProfile(input: UpdateProfileInput) {
-  const supabase = await createClient();
-
-  const { data, error: claimsError } = await supabase.auth.getClaims();
-
-  if (claimsError || !data?.claims?.sub) {
-    throw new Error("Tu sesión no es válida o ha expirado.");
-  }
+export async function updateCurrentProfile(
+  input: UpdateProfileInput,
+): Promise<void> {
+  const { userId, supabase } = await requireActiveIdentity();
 
   const { error } = await supabase
     .from("profiles")
@@ -39,7 +31,7 @@ export async function updateCurrentProfile(input: UpdateProfileInput) {
       last_name: input.lastName,
       phone: input.phone || null,
     })
-    .eq("id", data.claims.sub);
+    .eq("id", userId);
 
   if (error) {
     throw new Error("No se pudo actualizar el perfil.");
