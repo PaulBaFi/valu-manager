@@ -36,9 +36,34 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext> {
     await supabase.auth.getClaims();
 
   const userId = claimsData?.claims?.sub;
+  const sessionId = claimsData?.claims?.session_id;
 
-  if (claimsError || typeof userId !== "string") {
+  if (
+    claimsError ||
+    typeof userId !== "string" ||
+    typeof sessionId !== "string"
+  ) {
+    await supabase.auth.signOut({ scope: "local" });
     redirect("/login");
+  }
+
+  const admin = createAdminClient();
+
+  // Verificar que la sesión todavía exista en Supabase Auth.
+  const { data: sessionIsActive, error: sessionError } = await admin.rpc(
+    "is_auth_session_active",
+    {
+      p_session_id: sessionId,
+    },
+  );
+
+  if (sessionError) {
+    throw new Error("No se pudo verificar la sesión actual.");
+  }
+
+  if (sessionIsActive !== true) {
+    await supabase.auth.signOut({ scope: "local" });
+    redirect("/login?error=session");
   }
 
   const { data: profile, error: profileError } = await supabase
@@ -52,13 +77,9 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext> {
   }
 
   if (!profile.is_active) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     redirect("/login?error=inactive");
   }
-
-  // Las consultas administrativas de roles se realizan
-  // exclusivamente en el servidor con el cliente service-role.
-  const admin = createAdminClient();
 
   const { data: assignments, error: assignmentsError } = await admin
     .from("user_roles")
