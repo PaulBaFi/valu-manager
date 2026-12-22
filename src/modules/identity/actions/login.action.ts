@@ -1,5 +1,7 @@
 "use server";
 
+import { redirect } from "next/navigation";
+
 import { loginSchema } from "../schemas/login.schema";
 import { loginUser } from "../services/login.service";
 import type { LoginState } from "../types/login.types";
@@ -21,13 +23,10 @@ export async function loginAction(
     };
   }
 
-  try {
-    await loginUser(result.data);
+  let redirectTo: string;
 
-    return {
-      success: true,
-      message: "Inicio de sesión correcto.",
-    };
+  try {
+    redirectTo = await loginUser(result.data);
   } catch (error) {
     return {
       success: false,
@@ -35,4 +34,6 @@ export async function loginAction(
         error instanceof Error ? error.message : "No se pudo iniciar sesión.",
     };
   }
+
+  redirect(redirectTo);
 }

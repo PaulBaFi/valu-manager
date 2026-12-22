@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { manageUserRoleSchema } from "../schemas/manage-user-role.schema";
+import { assertUsersManagePermission } from "../services/user-roles.service";
 import type { ManageUserRoleState } from "../types/user-roles.types";
 
 export async function manageUserRoleAction(
@@ -23,19 +24,22 @@ export async function manageUserRoleAction(
   }
 
   const { userId, roleId, operation } = parsed.data;
-  const supabase = await createClient();
 
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
+  let actorId: string;
 
-  const actorId = claimsData?.claims?.sub;
-
-  if (claimsError || typeof actorId !== "string") {
+  try {
+    actorId = await assertUsersManagePermission();
+  } catch (error) {
     return {
       success: false,
-      message: "Tu sesión ha expirado. Inicia sesión nuevamente.",
+      message:
+        error instanceof Error
+          ? error.message
+          : "No tienes permiso para administrar roles.",
     };
   }
+
+  const supabase = await createClient();
 
   if (operation === "assign") {
     const { error } = await supabase.from("user_roles").insert({
@@ -54,7 +58,7 @@ export async function manageUserRoleAction(
 
       return {
         success: false,
-        message: "No se pudo asignar el rol. Verifica tus permisos.",
+        message: "No se pudo asignar el rol.",
       };
     }
   }
@@ -67,16 +71,10 @@ export async function manageUserRoleAction(
       .eq("role_id", roleId);
 
     if (error) {
-      if (error.code === "23514") {
-        return {
-          success: false,
-          message: error.message,
-        };
-      }
-
       return {
         success: false,
-        message: "No se pudo retirar el rol. Verifica tus permisos.",
+        message:
+          error.code === "23514" ? error.message : "No se pudo retirar el rol.",
       };
     }
   }
