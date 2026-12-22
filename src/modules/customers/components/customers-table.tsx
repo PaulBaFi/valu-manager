@@ -15,6 +15,7 @@ import {
   UserRound,
   Users,
   X,
+  Pencil,
 } from "lucide-react";
 
 import type {
@@ -326,6 +327,18 @@ export function CustomersTable({
                             >
                               <UserRound className="mr-2 size-4 text-ink-label" />
                               Ver ficha
+                            </DropdownMenuItem>
+
+                            <DropdownMenuItem
+                              render={
+                                <Link
+                                  href={`/workspace/customers/${customer.id}/edit`}
+                                />
+                              }
+                              className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium text-ink-heading focus:bg-surface-accent focus:text-ink-heading"
+                            >
+                              <Pencil className="mr-2 size-4 text-ink-label" />
+                              Editar datos
                             </DropdownMenuItem>
                           </DropdownMenuGroup>
                         </DropdownMenuContent>
