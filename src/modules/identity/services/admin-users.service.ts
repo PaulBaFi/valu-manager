@@ -1,7 +1,7 @@
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireActiveIdentity } from "./session-guard.service";
 
 import type { AdminUser, AdminUsersResult } from "../types/admin-users.types";
 
@@ -58,7 +58,6 @@ async function assertUsersViewPermission(
     throw new Error("No se pudieron verificar tus permisos.");
   }
 
-  // El administrador tiene acceso total.
   if ((roleRecords ?? []).some((role) => role.code === "admin")) {
     return;
   }
@@ -97,22 +96,13 @@ export async function getAdminUsers({
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 }: GetAdminUsersInput = {}): Promise<AdminUsersResult> {
-  const supabase = await createClient();
+  // 1. Validar sesión, sesión activa y perfil habilitado.
+  const { userId } = await requireActiveIdentity();
 
-  // 1. Validar la sesión del usuario.
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
-
-  const userId = claimsData?.claims?.sub;
-
-  if (claimsError || typeof userId !== "string") {
-    throw new Error("No tienes una sesión válida.");
-  }
-
-  // 2. Crear el cliente privilegiado exclusivamente en el servidor.
+  // 2. Crear cliente administrativo exclusivamente en el servidor.
   const admin = createAdminClient();
 
-  // 3. Verificar explícitamente el permiso antes de consultar usuarios.
+  // 3. Verificar permiso antes de consultar usuarios.
   await assertUsersViewPermission(admin, userId);
 
   const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -120,7 +110,7 @@ export async function getAdminUsers({
 
   let authPage = 1;
 
-  // 4. Consultar los usuarios de Supabase Auth por lotes.
+  // 4. Consultar usuarios de Supabase Auth por lotes.
   while (true) {
     const { data, error } = await admin.auth.admin.listUsers({
       page: authPage,
@@ -139,7 +129,7 @@ export async function getAdminUsers({
 
     const userIds = authUsers.map((user) => user.id);
 
-    // 5. Consultar perfiles y roles con el cliente administrativo.
+    // 5. Consultar perfiles y roles.
     const { data: profilesData, error: profilesError } = await admin
       .from("profiles")
       .select("id, first_name, last_name, phone, is_active")
@@ -177,7 +167,7 @@ export async function getAdminUsers({
       rolesByUserId.set(assignment.user_id, currentRoles);
     }
 
-    // 6. Construir los resultados.
+    // 6. Construir resultados.
     for (const authUser of authUsers) {
       const profile = profilesById.get(authUser.id);
 
@@ -222,7 +212,7 @@ export async function getAdminUsers({
     authPage += 1;
   }
 
-  // 7. Paginar los resultados.
+  // 7. Paginar resultados.
   const safePage = Math.max(1, Math.floor(page));
   const safePageSize = Math.min(Math.max(1, Math.floor(pageSize)), 50);
 
