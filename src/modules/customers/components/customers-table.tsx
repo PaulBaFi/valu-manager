@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -9,13 +9,13 @@ import {
   FileText,
   Mail,
   MoreHorizontal,
+  Pencil,
   Phone,
   RotateCcw,
   Search,
   UserRound,
   Users,
   X,
-  Pencil,
 } from "lucide-react";
 
 import type {
@@ -59,6 +59,7 @@ const selectClassName =
 
 function getInitials(firstName?: string | null, lastName?: string | null) {
   const fullName = [firstName, lastName].filter(Boolean).join(" ");
+
   return (
     fullName
       .split(" ")
@@ -77,15 +78,31 @@ function formatDate(date: string | null) {
   }).format(new Date(date));
 }
 
+function buildFilterUrl(search: string, status: CustomerStatusFilter) {
+  const params = new URLSearchParams();
+  const trimmedSearch = search.trim();
+
+  if (trimmedSearch) params.set("q", trimmedSearch);
+  if (status !== "all") params.set("status", status);
+
+  const queryString = params.toString();
+
+  return queryString
+    ? `/workspace/customers?${queryString}`
+    : "/workspace/customers";
+}
+
 function buildPageUrl(
   page: number,
   search: string,
   status: CustomerStatusFilter,
 ) {
   const params = new URLSearchParams();
+  const trimmedSearch = search.trim();
 
-  if (search) params.set("q", search);
+  if (trimmedSearch) params.set("q", trimmedSearch);
   if (status !== "all") params.set("status", status);
+
   params.set("page", String(page));
 
   return `/workspace/customers?${params.toString()}`;
@@ -102,45 +119,78 @@ export function CustomersTable({
   const [searchValue, setSearchValue] = useState(search);
   const [statusValue, setStatusValue] = useState<CustomerStatusFilter>(status);
 
+  const statusRef = useRef<CustomerStatusFilter>(status);
+  const skipNextSearchEffect = useRef(false);
+
+  statusRef.current = statusValue;
+
+  // Sincronizar los filtros cuando cambian los parámetros de la URL.
+  useEffect(() => {
+    setSearchValue(search);
+    setStatusValue(status);
+    statusRef.current = status;
+  }, [search, status]);
+
+  // Ejecutar la búsqueda 400 ms después de dejar de escribir.
+  useEffect(() => {
+    if (skipNextSearchEffect.current) {
+      skipNextSearchEffect.current = false;
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      router.replace(buildFilterUrl(searchValue, statusRef.current), {
+        scroll: false,
+      });
+    }, 400);
+
+    return () => window.clearTimeout(timeout);
+  }, [searchValue, router]);
+
   const startRecord = total === 0 ? 0 : (page - 1) * result.pageSize + 1;
+
   const endRecord = Math.min(page * result.pageSize, total);
 
   const hasActiveFilters = Boolean(searchValue.trim()) || statusValue !== "all";
 
-  function applyFilters(nextSearch: string, nextStatus: CustomerStatusFilter) {
-    const params = new URLSearchParams();
-    const trimmed = nextSearch.trim();
+  function handleStatusChange(nextStatus: CustomerStatusFilter) {
+    statusRef.current = nextStatus;
+    setStatusValue(nextStatus);
 
-    if (trimmed) params.set("q", trimmed);
-    if (nextStatus !== "all") params.set("status", nextStatus);
-    params.set("page", "1");
-
-    const queryString = params.toString();
-    router.push(
-      queryString
-        ? `/workspace/customers?${queryString}`
-        : "/workspace/customers",
-    );
+    // El filtro de estado se aplica inmediatamente.
+    router.replace(buildFilterUrl(searchValue, nextStatus), { scroll: false });
   }
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    applyFilters(searchValue, statusValue);
+  function handleClearSearch() {
+    if (searchValue !== "") {
+      skipNextSearchEffect.current = true;
+    }
+
+    setSearchValue("");
+
+    // Limpiar la búsqueda sin esperar el debounce.
+    router.replace(buildFilterUrl("", statusRef.current), { scroll: false });
   }
 
   function resetFilters() {
+    if (searchValue !== "") {
+      skipNextSearchEffect.current = true;
+    }
+
+    statusRef.current = "all";
     setSearchValue("");
     setStatusValue("all");
-    router.push("/workspace/customers");
+
+    // Restablecer todos los filtros inmediatamente.
+    router.replace("/workspace/customers", {
+      scroll: false,
+    });
   }
 
   return (
     <Card className="overflow-hidden gap-0">
       <CardHeader className="flex flex-col gap-3 border-b border-line-base lg:flex-row lg:items-center lg:justify-between">
-        <form
-          onSubmit={handleSubmit}
-          className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto lg:flex-1"
-        >
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:flex-1">
           <div className="relative w-full lg:max-w-sm">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-label" />
 
@@ -156,10 +206,7 @@ export function CustomersTable({
             {searchValue && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchValue("");
-                  applyFilters("", statusValue);
-                }}
+                onClick={handleClearSearch}
                 className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-label transition-colors hover:bg-surface-accent hover:text-ink-heading"
                 aria-label="Limpiar búsqueda"
               >
@@ -172,11 +219,9 @@ export function CustomersTable({
             <select
               name="status"
               value={statusValue}
-              onChange={(event) => {
-                const nextStatus = event.target.value as CustomerStatusFilter;
-                setStatusValue(nextStatus);
-                applyFilters(searchValue, nextStatus);
-              }}
+              onChange={(event) =>
+                handleStatusChange(event.target.value as CustomerStatusFilter)
+              }
               aria-label="Filtrar por estado"
               className={selectClassName}
             >
@@ -184,10 +229,6 @@ export function CustomersTable({
               <option value="active">Activos</option>
               <option value="inactive">Inactivos</option>
             </select>
-
-            <Button type="submit" className="h-12 rounded-xl px-6 text-xs">
-              Buscar
-            </Button>
 
             {hasActiveFilters && (
               <Button
@@ -202,7 +243,7 @@ export function CustomersTable({
               </Button>
             )}
           </div>
-        </form>
+        </div>
       </CardHeader>
 
       <CardContent className="p-0">

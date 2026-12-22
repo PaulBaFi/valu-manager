@@ -11,21 +11,46 @@ import type {
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 50;
 
+function normalizeSearch(value: string): string {
+  return value
+    .trim()
+    .replace(/[^\p{L}\p{N}\s@.+-]/gu, " ")
+    .replace(/\s+/g, " ");
+}
+
+function buildSearchFilter(search: string): string {
+  const term = `%${search}%`;
+  const tokens = search.split(" ").filter(Boolean);
+
+  const nameFilter =
+    tokens.length > 1
+      ? `and(${tokens
+          .map(
+            (token) =>
+              `or(first_name.ilike.%${token}%,last_name.ilike.%${token}%)`,
+          )
+          .join(",")})`
+      : `first_name.ilike.${term},last_name.ilike.${term}`;
+
+  return [
+    nameFilter,
+    `document_number.ilike.${term}`,
+    `phone.ilike.${term}`,
+    `email.ilike.${term}`,
+  ].join(",");
+}
+
 export async function getCustomers({
   search = "",
   status = "all",
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 }: GetCustomersInput = {}): Promise<CustomersResult> {
-  // Validar sesión activa y permiso.
   await requirePermission("customers.view");
 
   const supabase = await createClient();
 
-  const normalizedSearch = search
-    .trim()
-    .replace(/[,%()\\]/g, " ")
-    .replace(/\s+/g, " ");
+  const normalizedSearch = normalizeSearch(search);
 
   const safePage = Math.max(1, Math.floor(page));
   const safePageSize = Math.min(
@@ -70,17 +95,7 @@ export async function getCustomers({
   }
 
   if (normalizedSearch) {
-    const term = `%${normalizedSearch}%`;
-
-    query = query.or(
-      [
-        `first_name.ilike.${term}`,
-        `last_name.ilike.${term}`,
-        `document_number.ilike.${term}`,
-        `phone.ilike.${term}`,
-        `email.ilike.${term}`,
-      ].join(","),
-    );
+    query = query.or(buildSearchFilter(normalizedSearch));
   }
 
   const { data, error, count } = await query.range(from, to);
