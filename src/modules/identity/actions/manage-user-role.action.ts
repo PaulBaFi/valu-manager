@@ -30,7 +30,7 @@ export async function manageUserRoleAction(
 
   const actorId = claimsData?.claims?.sub;
 
-  if (claimsError || !actorId) {
+  if (claimsError || typeof actorId !== "string") {
     return {
       success: false,
       message: "Tu sesión ha expirado. Inicia sesión nuevamente.",
@@ -67,6 +67,13 @@ export async function manageUserRoleAction(
       .eq("role_id", roleId);
 
     if (error) {
+      if (error.code === "23514") {
+        return {
+          success: false,
+          message: error.message,
+        };
+      }
+
       return {
         success: false,
         message: "No se pudo retirar el rol. Verifica tus permisos.",

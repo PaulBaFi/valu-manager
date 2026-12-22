@@ -2,6 +2,7 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type AppRole =
@@ -28,10 +29,6 @@ function isAppRole(role: string): role is AppRole {
   ].includes(role);
 }
 
-/**
- * Obtiene el usuario autenticado, comprueba que su perfil
- * exista y que la cuenta esté activa.
- */
 export async function getAuthenticatedContext(): Promise<AuthenticatedContext> {
   const supabase = await createClient();
 
@@ -59,7 +56,11 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext> {
     redirect("/login?error=inactive");
   }
 
-  const { data: assignments, error: assignmentsError } = await supabase
+  // Las consultas administrativas de roles se realizan
+  // exclusivamente en el servidor con el cliente service-role.
+  const admin = createAdminClient();
+
+  const { data: assignments, error: assignmentsError } = await admin
     .from("user_roles")
     .select("role_id")
     .eq("user_id", userId);
@@ -74,13 +75,13 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext> {
     redirect("/unauthorized");
   }
 
-  const { data: roleRecords, error: rolesError } = await supabase
+  const { data: roleRecords, error: rolesError } = await admin
     .from("roles")
     .select("code")
     .in("id", roleIds);
 
   if (rolesError) {
-    throw new Error("No se pudieron verificar los permisos del usuario.");
+    throw new Error("No se pudieron verificar los roles del usuario.");
   }
 
   const roles = (roleRecords ?? []).map((role) => role.code).filter(isAppRole);
@@ -97,9 +98,6 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext> {
   };
 }
 
-/**
- * Exige que el usuario tenga al menos uno de los roles permitidos.
- */
 export async function requireRoles(
   allowedRoles: AppRole[],
 ): Promise<AuthenticatedContext> {
@@ -114,22 +112,18 @@ export async function requireRoles(
   return context;
 }
 
-/**
- * Exige un permiso concreto registrado en PostgreSQL.
- * La comprobación se realiza en el servidor y falla de forma segura.
- */
 export async function requirePermission(
   permissionCode: string,
 ): Promise<AuthenticatedContext> {
   const context = await getAuthenticatedContext();
-  const supabase = await createClient();
 
-  // El administrador tiene acceso general según la regla de la BD.
   if (context.roles.includes("admin")) {
     return context;
   }
 
-  const { data: assignments, error: assignmentsError } = await supabase
+  const admin = createAdminClient();
+
+  const { data: assignments, error: assignmentsError } = await admin
     .from("user_roles")
     .select("role_id")
     .eq("user_id", context.userId);
@@ -140,7 +134,7 @@ export async function requirePermission(
 
   const roleIds = assignments.map((assignment) => assignment.role_id);
 
-  const { data: rolePermissions, error: permissionsError } = await supabase
+  const { data: rolePermissions, error: permissionsError } = await admin
     .from("role_permissions")
     .select("permission_id")
     .in("role_id", roleIds);
@@ -153,7 +147,7 @@ export async function requirePermission(
     (permission) => permission.permission_id,
   );
 
-  const { data: permission, error: permissionError } = await supabase
+  const { data: permission, error: permissionError } = await admin
     .from("permissions")
     .select("id")
     .eq("code", permissionCode)
@@ -167,9 +161,6 @@ export async function requirePermission(
   return context;
 }
 
-/**
- * Determina la pantalla inicial según los roles asignados.
- */
 export function getDefaultRouteForRoles(roles: AppRole[]): string {
   if (roles.includes("admin")) return "/workspace/admin";
   if (roles.includes("receptionist")) return "/workspace/receptionist";

@@ -30,6 +30,68 @@ interface RoleRecord {
 const DEFAULT_PAGE_SIZE = 10;
 const AUTH_PAGE_SIZE = 100;
 
+async function assertUsersViewPermission(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+): Promise<void> {
+  const { data: assignments, error: assignmentsError } = await admin
+    .from("user_roles")
+    .select("role_id")
+    .eq("user_id", userId);
+
+  if (assignmentsError) {
+    throw new Error("No se pudieron verificar tus permisos.");
+  }
+
+  const roleIds = (assignments ?? []).map((item) => item.role_id);
+
+  if (roleIds.length === 0) {
+    throw new Error("No tienes permiso para consultar usuarios.");
+  }
+
+  const { data: roleRecords, error: rolesError } = await admin
+    .from("roles")
+    .select("code")
+    .in("id", roleIds);
+
+  if (rolesError) {
+    throw new Error("No se pudieron verificar tus permisos.");
+  }
+
+  // El administrador tiene acceso total.
+  if ((roleRecords ?? []).some((role) => role.code === "admin")) {
+    return;
+  }
+
+  const { data: rolePermissions, error: rolePermissionsError } = await admin
+    .from("role_permissions")
+    .select("permission_id")
+    .in("role_id", roleIds);
+
+  if (rolePermissionsError) {
+    throw new Error("No se pudieron verificar tus permisos.");
+  }
+
+  const permissionIds = (rolePermissions ?? []).map(
+    (item) => item.permission_id,
+  );
+
+  if (permissionIds.length === 0) {
+    throw new Error("No tienes permiso para consultar usuarios.");
+  }
+
+  const { data: permission, error: permissionError } = await admin
+    .from("permissions")
+    .select("id")
+    .eq("code", "users.view")
+    .in("id", permissionIds)
+    .maybeSingle();
+
+  if (permissionError || !permission) {
+    throw new Error("No tienes permiso para consultar usuarios.");
+  }
+}
+
 export async function getAdminUsers({
   search = "",
   page = 1,
@@ -37,7 +99,7 @@ export async function getAdminUsers({
 }: GetAdminUsersInput = {}): Promise<AdminUsersResult> {
   const supabase = await createClient();
 
-  // 1. Comprobar la sesión.
+  // 1. Validar la sesión del usuario.
   const { data: claimsData, error: claimsError } =
     await supabase.auth.getClaims();
 
@@ -47,27 +109,18 @@ export async function getAdminUsers({
     throw new Error("No tienes una sesión válida.");
   }
 
-  // 2. Comprobar users.view mediante RLS.
-  // La política permite consultar perfiles ajenos únicamente
-  // cuando el usuario tiene el permiso correspondiente.
-  const { count, error: permissionError } = await supabase
-    .from("profiles")
-    .select("id", { count: "exact", head: true });
-
-  if (permissionError || count === null || count <= 1) {
-    throw new Error("No tienes permiso para consultar usuarios.");
-  }
-
-  // 3. Crear el cliente administrativo solo después
-  // de comprobar la autorización del usuario.
+  // 2. Crear el cliente privilegiado exclusivamente en el servidor.
   const admin = createAdminClient();
 
-  const normalizedSearch = search.trim().toLocaleLowerCase();
+  // 3. Verificar explícitamente el permiso antes de consultar usuarios.
+  await assertUsersViewPermission(admin, userId);
 
+  const normalizedSearch = search.trim().toLocaleLowerCase();
   const matchingUsers: AdminUser[] = [];
+
   let authPage = 1;
 
-  // 4. Recorrer los usuarios de Auth por lotes.
+  // 4. Consultar los usuarios de Supabase Auth por lotes.
   while (true) {
     const { data, error } = await admin.auth.admin.listUsers({
       page: authPage,
@@ -86,8 +139,8 @@ export async function getAdminUsers({
 
     const userIds = authUsers.map((user) => user.id);
 
-    // 5. Consultar perfiles usando el cliente SSR con RLS.
-    const { data: profilesData, error: profilesError } = await supabase
+    // 5. Consultar perfiles y roles con el cliente administrativo.
+    const { data: profilesData, error: profilesError } = await admin
       .from("profiles")
       .select("id, first_name, last_name, phone, is_active")
       .in("id", userIds);
@@ -98,7 +151,7 @@ export async function getAdminUsers({
 
     const profiles = (profilesData ?? []) as ProfileRecord[];
 
-    const { data: rolesData, error: rolesError } = await supabase
+    const { data: rolesData, error: rolesError } = await admin
       .from("user_roles")
       .select("user_id, roles(name, code)")
       .in("user_id", userIds);
@@ -119,11 +172,12 @@ export async function getAdminUsers({
       if (!assignment.roles) continue;
 
       const currentRoles = rolesByUserId.get(assignment.user_id) ?? [];
-
       currentRoles.push(assignment.roles.name);
+
       rolesByUserId.set(assignment.user_id, currentRoles);
     }
 
+    // 6. Construir los resultados.
     for (const authUser of authUsers) {
       const profile = profilesById.get(authUser.id);
 
@@ -168,14 +222,13 @@ export async function getAdminUsers({
     authPage += 1;
   }
 
-  // 6. Paginar los resultados filtrados.
-  const safePage = Math.max(1, page);
-  const safePageSize = Math.min(Math.max(1, pageSize), 50);
+  // 7. Paginar los resultados.
+  const safePage = Math.max(1, Math.floor(page));
+  const safePageSize = Math.min(Math.max(1, Math.floor(pageSize)), 50);
 
   const total = matchingUsers.length;
   const totalPages = Math.max(1, Math.ceil(total / safePageSize));
   const currentPage = Math.min(safePage, totalPages);
-
   const startIndex = (currentPage - 1) * safePageSize;
 
   return {
