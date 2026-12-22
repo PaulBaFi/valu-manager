@@ -3,7 +3,12 @@ import { connection } from "next/server";
 import { CustomersTable } from "@/modules/customers/components/customers-table";
 import { getCustomers } from "@/modules/customers/services/customers.service";
 
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+
 import type { CustomerStatusFilter } from "@/modules/customers/types/customer.types";
+import { cn } from "cn";
 
 interface CustomersPageProps {
   searchParams: Promise<{
@@ -41,14 +46,24 @@ export default async function CustomersPage({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-0.5">
-        <h1 className="text-2xl font-bold tracking-tight text-ink-heading sm:text-3xl">
-          Gestión de clientes
-        </h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-ink-heading sm:text-3xl">
+            Gestión de clientes
+          </h1>
 
-        <p className="text-sm text-ink-body">
-          Consulta y administra la información de los clientes.
-        </p>
+          <p className="text-sm text-ink-body">
+            Consulta y administra la información de los clientes de VALÚ.
+          </p>
+        </div>
+
+        <Link
+          href="/workspace/customers/new"
+          className={cn(buttonVariants({ size: "sm" }), "w-fit shrink-0")}
+        >
+          <Plus className="mr-2 size-4" />
+          Nuevo cliente
+        </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
