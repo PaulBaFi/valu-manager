@@ -9,7 +9,7 @@ import { documentTypes } from "../schemas/customer.schema";
 
 import type { Customer } from "../types/customer.types";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 
 interface EditCustomerFormProps {
   customer: Customer;
@@ -217,7 +218,17 @@ export function EditCustomerForm({ customer }: EditCustomerFormProps) {
             </div>
           )}
 
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <Link
+              href="/workspace/customers"
+              className={cn(
+                buttonVariants({ variant: "ghost" }),
+                "w-fit shrink-0",
+              )}
+            >
+              Cancelar
+            </Link>
+
             <Button type="submit" disabled={isPending}>
               {isPending ? (
                 <>

@@ -23,6 +23,8 @@ import type {
   CustomerStatusFilter,
 } from "../types/customer.types";
 
+import { DeactivateCustomerDialog } from "./deactivate-customer-dialog";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -381,6 +383,13 @@ export function CustomersTable({
                               <Pencil className="mr-2 size-4 text-ink-label" />
                               Editar datos
                             </DropdownMenuItem>
+
+                            {customer.is_active && (
+                              <DeactivateCustomerDialog
+                                customerId={customer.id}
+                                customerName={`${customer.first_name} ${customer.last_name}`}
+                              />
+                            )}
                           </DropdownMenuGroup>
                         </DropdownMenuContent>
                       </DropdownMenu>
