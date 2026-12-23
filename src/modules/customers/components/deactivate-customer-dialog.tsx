@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { UserX } from "lucide-react";
 
 import {
@@ -12,7 +13,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
@@ -27,6 +27,8 @@ export function DeactivateCustomerDialog({
   customerId,
   customerName,
 }: DeactivateCustomerDialogProps) {
+  const router = useRouter();
+
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -35,65 +37,72 @@ export function DeactivateCustomerDialog({
     setMessage("");
 
     startTransition(async () => {
-      const result = await deactivateCustomerAction(customerId);
+      try {
+        const result = await deactivateCustomerAction(customerId);
 
-      if (!result.success) {
-        setMessage(result.message);
-        return;
+        if (!result.success) {
+          setMessage(result.message);
+          return;
+        }
+
+        setOpen(false);
+        router.refresh();
+      } catch {
+        setMessage(
+          "No se pudo completar la desactivación. Inténtalo nuevamente.",
+        );
       }
-
-      setOpen(false);
     });
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger
-        nativeButton={false}
-        render={
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={(event) => event.preventDefault()}
-          />
-        }
+    <>
+      <DropdownMenuItem
+        variant="destructive"
+        onClick={() => {
+          setMessage("");
+          setOpen(true);
+        }}
       >
         <UserX className="size-4" />
         Desactivar cliente
-      </AlertDialogTrigger>
+      </DropdownMenuItem>
 
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>¿Desactivar este cliente?</AlertDialogTitle>
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Desactivar este cliente?</AlertDialogTitle>
 
-          <AlertDialogDescription>
-            Vas a desactivar a{" "}
-            <strong className="text-ink-heading">{customerName}</strong>. Su
-            ficha y su historial de citas, atenciones, pagos y observaciones se
-            conservarán.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
+            <AlertDialogDescription>
+              Vas a desactivar a{" "}
+              <strong className="text-ink-heading">{customerName}</strong>. Su
+              ficha y su historial de citas, atenciones, pagos y observaciones
+              se conservarán.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
 
-        {message && (
-          <p className="text-sm text-danger-600" role="alert">
-            {message}
-          </p>
-        )}
+          {message && (
+            <p className="text-sm text-danger-600" role="alert">
+              {message}
+            </p>
+          )}
 
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isPending}>Cancelar</AlertDialogCancel>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>Cancelar</AlertDialogCancel>
 
-          <AlertDialogAction
-            disabled={isPending}
-            onClick={(event) => {
-              event.preventDefault();
-              handleDeactivate();
-            }}
-            className="bg-danger-600 text-white hover:bg-danger-600/90"
-          >
-            {isPending ? "Desactivando..." : "Sí, desactivar"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+            <AlertDialogAction
+              disabled={isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                handleDeactivate();
+              }}
+              className="bg-danger-600 text-white hover:bg-danger-600/90"
+            >
+              {isPending ? "Desactivando..." : "Sí, desactivar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

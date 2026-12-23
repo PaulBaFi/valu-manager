@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -56,6 +56,13 @@ interface CustomersTableProps {
   status: CustomerStatusFilter;
 }
 
+interface FiltersState {
+  searchValue: string;
+  statusValue: CustomerStatusFilter;
+  previousSearch: string;
+  previousStatus: CustomerStatusFilter;
+}
+
 const selectClassName =
   "h-12 cursor-pointer rounded-xl border border-line-base bg-surface-card px-3 text-xs font-medium text-ink-heading shadow-[0_1px_2px_rgba(46,31,21,0.04)] transition-all duration-150 outline-none hover:border-line-accent hover:bg-surface-accent/60 focus-visible:border-primary-500 focus-visible:ring-4 focus-visible:ring-primary-100";
 
@@ -84,8 +91,13 @@ function buildFilterUrl(search: string, status: CustomerStatusFilter) {
   const params = new URLSearchParams();
   const trimmedSearch = search.trim();
 
-  if (trimmedSearch) params.set("q", trimmedSearch);
-  if (status !== "all") params.set("status", status);
+  if (trimmedSearch) {
+    params.set("q", trimmedSearch);
+  }
+
+  if (status !== "all") {
+    params.set("status", status);
+  }
 
   const queryString = params.toString();
 
@@ -102,8 +114,13 @@ function buildPageUrl(
   const params = new URLSearchParams();
   const trimmedSearch = search.trim();
 
-  if (trimmedSearch) params.set("q", trimmedSearch);
-  if (status !== "all") params.set("status", status);
+  if (trimmedSearch) {
+    params.set("q", trimmedSearch);
+  }
+
+  if (status !== "all") {
+    params.set("status", status);
+  }
 
   params.set("page", String(page));
 
@@ -116,38 +133,43 @@ export function CustomersTable({
   status,
 }: CustomersTableProps) {
   const router = useRouter();
+
   const { customers, total, page, totalPages } = result;
 
-  const [searchValue, setSearchValue] = useState(search);
-  const [statusValue, setStatusValue] = useState<CustomerStatusFilter>(status);
+  const [filters, setFilters] = useState<FiltersState>({
+    searchValue: search,
+    statusValue: status,
+    previousSearch: search,
+    previousStatus: status,
+  });
 
-  const statusRef = useRef<CustomerStatusFilter>(status);
-  const skipNextSearchEffect = useRef(false);
+  const { searchValue, statusValue } = filters;
 
-  statusRef.current = statusValue;
+  // Sincronizar el estado cuando cambian los parámetros recibidos desde la URL.
+  // Esta actualización condicional evita utilizar un efecto para sincronizar props.
+  if (filters.previousSearch !== search || filters.previousStatus !== status) {
+    setFilters({
+      searchValue: search,
+      statusValue: status,
+      previousSearch: search,
+      previousStatus: status,
+    });
+  }
 
-  // Sincronizar los filtros cuando cambian los parámetros de la URL.
+  // Aplicar búsqueda y filtros después de 400 ms sin cambios.
   useEffect(() => {
-    setSearchValue(search);
-    setStatusValue(status);
-    statusRef.current = status;
-  }, [search, status]);
-
-  // Ejecutar la búsqueda 400 ms después de dejar de escribir.
-  useEffect(() => {
-    if (skipNextSearchEffect.current) {
-      skipNextSearchEffect.current = false;
-      return;
-    }
-
     const timeout = window.setTimeout(() => {
-      router.replace(buildFilterUrl(searchValue, statusRef.current), {
+      const nextUrl = buildFilterUrl(searchValue, statusValue);
+
+      router.replace(nextUrl, {
         scroll: false,
       });
     }, 400);
 
-    return () => window.clearTimeout(timeout);
-  }, [searchValue, router]);
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [searchValue, statusValue, router]);
 
   const startRecord = total === 0 ? 0 : (page - 1) * result.pageSize + 1;
 
@@ -155,38 +177,33 @@ export function CustomersTable({
 
   const hasActiveFilters = Boolean(searchValue.trim()) || statusValue !== "all";
 
-  function handleStatusChange(nextStatus: CustomerStatusFilter) {
-    statusRef.current = nextStatus;
-    setStatusValue(nextStatus);
+  function handleSearchChange(value: string) {
+    setFilters((current) => ({
+      ...current,
+      searchValue: value,
+    }));
+  }
 
-    // El filtro de estado se aplica inmediatamente.
-    router.replace(buildFilterUrl(searchValue, nextStatus), { scroll: false });
+  function handleStatusChange(nextStatus: CustomerStatusFilter) {
+    setFilters((current) => ({
+      ...current,
+      statusValue: nextStatus,
+    }));
   }
 
   function handleClearSearch() {
-    if (searchValue !== "") {
-      skipNextSearchEffect.current = true;
-    }
-
-    setSearchValue("");
-
-    // Limpiar la búsqueda sin esperar el debounce.
-    router.replace(buildFilterUrl("", statusRef.current), { scroll: false });
+    setFilters((current) => ({
+      ...current,
+      searchValue: "",
+    }));
   }
 
   function resetFilters() {
-    if (searchValue !== "") {
-      skipNextSearchEffect.current = true;
-    }
-
-    statusRef.current = "all";
-    setSearchValue("");
-    setStatusValue("all");
-
-    // Restablecer todos los filtros inmediatamente.
-    router.replace("/workspace/customers", {
-      scroll: false,
-    });
+    setFilters((current) => ({
+      ...current,
+      searchValue: "",
+      statusValue: "all",
+    }));
   }
 
   return (
@@ -199,7 +216,7 @@ export function CustomersTable({
             <Input
               name="q"
               value={searchValue}
-              onChange={(event) => setSearchValue(event.target.value)}
+              onChange={(event) => handleSearchChange(event.target.value)}
               placeholder="Buscar por nombre, documento o teléfono..."
               className="px-10!"
               aria-label="Buscar clientes"
@@ -295,6 +312,7 @@ export function CustomersTable({
                           <FileText className="size-3.5 shrink-0 text-ink-label" />
                           <span>{customer.document_type || "—"}</span>
                         </p>
+
                         <p className="tabular-nums text-ink-body">
                           {customer.document_number || "Sin documento"}
                         </p>
@@ -309,6 +327,7 @@ export function CustomersTable({
                             {customer.phone || "Sin teléfono"}
                           </span>
                         </p>
+
                         <p className="flex items-center gap-2 text-ink-label">
                           <Mail className="size-3.5 shrink-0" />
                           <span className="truncate">
@@ -387,7 +406,7 @@ export function CustomersTable({
                             {customer.is_active && (
                               <DeactivateCustomerDialog
                                 customerId={customer.id}
-                                customerName={`${customer.first_name} ${customer.last_name}`}
+                                customerName={fullName}
                               />
                             )}
                           </DropdownMenuGroup>
@@ -402,9 +421,11 @@ export function CustomersTable({
                 <TableCell colSpan={7} className="h-40 text-center">
                   <div className="flex flex-col items-center justify-center gap-1.5">
                     <Users className="size-7 text-ink-label opacity-70" />
+
                     <p className="text-sm font-semibold text-ink-heading">
                       No se encontraron clientes
                     </p>
+
                     <p className="text-xs text-ink-body">
                       Ajusta los filtros o prueba con otro término de búsqueda.
                     </p>
@@ -437,7 +458,11 @@ export function CustomersTable({
             render={
               page <= 1 ? undefined : (
                 <Link
-                  href={buildPageUrl(Math.max(1, page - 1), search, status)}
+                  href={buildPageUrl(
+                    Math.max(1, page - 1),
+                    searchValue,
+                    statusValue,
+                  )}
                 />
               )
             }
@@ -461,8 +486,8 @@ export function CustomersTable({
                 <Link
                   href={buildPageUrl(
                     Math.min(totalPages, page + 1),
-                    search,
-                    status,
+                    searchValue,
+                    statusValue,
                   )}
                 />
               )

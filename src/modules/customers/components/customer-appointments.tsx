@@ -164,8 +164,7 @@ export function CustomerAppointments({
 }: CustomerAppointmentsProps) {
   const [statusFilter, setStatusFilter] =
     useState<AppointmentStatusFilter>("all");
-
-  const now = Date.now();
+  const [referenceTime] = useState(() => Date.now());
 
   const filteredAppointments = useMemo(() => {
     return appointments.filter((appointment) => {
@@ -174,13 +173,23 @@ export function CustomerAppointments({
     });
   }, [appointments, statusFilter]);
 
-  const upcomingAppointments = filteredAppointments.filter(
-    (appointment) => new Date(appointment.starts_at).getTime() >= now,
-  );
+  const { upcomingAppointments, previousAppointments } = useMemo(() => {
+    const upcoming: CustomerAppointment[] = [];
+    const previous: CustomerAppointment[] = [];
 
-  const previousAppointments = filteredAppointments.filter(
-    (appointment) => new Date(appointment.starts_at).getTime() < now,
-  );
+    for (const appointment of filteredAppointments) {
+      if (new Date(appointment.starts_at).getTime() >= referenceTime) {
+        upcoming.push(appointment);
+      } else {
+        previous.push(appointment);
+      }
+    }
+
+    return {
+      upcomingAppointments: upcoming,
+      previousAppointments: previous,
+    };
+  }, [filteredAppointments, referenceTime]);
 
   const selectClassName =
     "h-10 w-full rounded-xl border border-line-base bg-surface-card px-3 text-sm text-ink-heading outline-none focus-visible:border-primary-500 focus-visible:ring-4 focus-visible:ring-primary-100 sm:w-64";
