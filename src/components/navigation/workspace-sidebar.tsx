@@ -106,7 +106,7 @@ export function WorkspaceSidebar({ role }: WorkspaceSidebarProps) {
         ))}
       </SidebarContent>
 
-      <SidebarFooter className="overflow-x-hidden p-3 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-2.5 group-data-[collapsible=icon]:py-3">
+      <SidebarFooter className="sidebar-footer p-3 group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-2.5 group-data-[collapsible=icon]:py-3">
         <LogoutButton
           variant="destructive"
           className="w-full justify-start gap-2.5 px-3 group-data-[collapsible=icon]:size-10 group-data-[collapsible=icon]:w-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0"

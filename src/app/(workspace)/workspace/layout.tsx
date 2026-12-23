@@ -94,9 +94,9 @@ async function WorkspaceShell({ children }: { children: React.ReactNode }) {
     <SidebarProvider>
       <WorkspaceSidebar role={userRole} fullName={fullName} email={email} />
 
-      <SidebarInset>
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-line-base bg-surface-base/95 px-4 backdrop-blur">
-          <SidebarTrigger />
+      <SidebarInset className="bg-surface-base">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-line-base bg-surface-base/95 px-4 backdrop-blur-sm">
+          <SidebarTrigger className="size-8 rounded-lg text-ink-body transition-colors hover:bg-surface-accent hover:text-ink-heading" />
 
           <div className="h-5 w-px bg-line-base" />
 
@@ -116,21 +116,21 @@ async function WorkspaceShell({ children }: { children: React.ReactNode }) {
 function WorkspaceFallback() {
   return (
     <div className="flex min-h-screen w-full bg-surface-base">
-      <aside className="hidden w-64 shrink-0 border-r border-line-base p-4 md:block">
-        <div className="h-8 w-36 animate-pulse rounded bg-muted" />
+      <aside className="hidden w-64 shrink-0 border-r border-line-base bg-surface-card p-4 md:block">
+        <div className="h-8 w-36 animate-pulse rounded-lg bg-surface-accent" />
         <div className="mt-6 space-y-2">
-          <div className="h-9 w-full animate-pulse rounded bg-muted/70" />
-          <div className="h-9 w-full animate-pulse rounded bg-muted/70" />
-          <div className="h-9 w-full animate-pulse rounded bg-muted/70" />
+          <div className="h-9 w-full animate-pulse rounded-xl bg-surface-accent/70" />
+          <div className="h-9 w-full animate-pulse rounded-xl bg-surface-accent/70" />
+          <div className="h-9 w-full animate-pulse rounded-xl bg-surface-accent/70" />
         </div>
       </aside>
 
       <div className="flex flex-1 flex-col">
-        <header className="flex h-16 items-center border-b border-line-base px-4">
-          <div className="h-7 w-7 animate-pulse rounded bg-muted" />
+        <header className="flex h-16 items-center border-b border-line-base bg-surface-base/95 px-4">
+          <div className="size-8 animate-pulse rounded-lg bg-surface-accent" />
         </header>
         <main className="flex-1 p-4 md:p-6 lg:p-8">
-          <div className="h-64 w-full animate-pulse rounded-xl border bg-muted/40" />
+          <div className="h-64 w-full animate-pulse rounded-2xl border border-line-base bg-surface-card" />
         </main>
       </div>
     </div>

@@ -63,7 +63,27 @@
 }
 
 @layer utilities {
+  .sidebar-footer {
+    position: relative;
+  }
+
+  .sidebar-footer::after {
+    content: "";
+    position: absolute;
+    width: 100%;
+    height: 40px;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      var(--color-surface-card)
+    );
+    left: 0;
+    bottom: 100%;
+    pointer-events: none;
+  }
+
   .sidebar-scrollbar {
+    padding-bottom: 24px;
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: thin;
