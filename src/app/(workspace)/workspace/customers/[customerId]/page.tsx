@@ -11,6 +11,7 @@ import {
   UserRound,
   Wallet,
   MessageSquareText,
+  Link2,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -102,6 +103,14 @@ export default async function CustomerHistoryPage({
             >
               <MessageSquareText className="size-4" />
               Observaciones
+            </Link>
+
+            <Link
+              href={`/workspace/customers/${customer.id}/account`}
+              className="inline-flex items-center gap-2 rounded-xl border border-line-base bg-surface-card px-4 py-2 text-sm font-medium text-ink-heading transition-colors hover:bg-surface-accent"
+            >
+              <Link2 className="size-4" />
+              Cuenta del portal
             </Link>
           </div>
         </div>
