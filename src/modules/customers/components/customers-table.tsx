@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,6 +16,7 @@ import {
   UserRound,
   Users,
   X,
+  LoaderCircle,
 } from "lucide-react";
 
 import type {
@@ -54,13 +55,6 @@ interface CustomersTableProps {
   result: CustomersResult;
   search: string;
   status: CustomerStatusFilter;
-}
-
-interface FiltersState {
-  searchValue: string;
-  statusValue: CustomerStatusFilter;
-  previousSearch: string;
-  previousStatus: CustomerStatusFilter;
 }
 
 const selectClassName =
@@ -127,87 +121,61 @@ function buildPageUrl(
   return `/workspace/customers?${params.toString()}`;
 }
 
-export function CustomersTable({
+export function CustomersTable(props: CustomersTableProps) {
+  return (
+    <CustomersTableContent
+      key={JSON.stringify([props.search, props.status])}
+      {...props}
+    />
+  );
+}
+
+function CustomersTableContent({
   result,
   search,
   status,
 }: CustomersTableProps) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
   const { customers, total, page, totalPages } = result;
 
-  const [filters, setFilters] = useState<FiltersState>({
-    searchValue: search,
-    statusValue: status,
-    previousSearch: search,
-    previousStatus: status,
-  });
+  const [searchValue, setSearchValue] = useState(search);
+  const [statusValue, setStatusValue] = useState(status);
 
-  const { searchValue, statusValue } = filters;
+  const isFiltering =
+    isPending || searchValue.trim() !== search || statusValue !== status;
 
-  // Sincronizar el estado cuando cambian los parámetros recibidos desde la URL.
-  // Esta actualización condicional evita utilizar un efecto para sincronizar props.
-  if (filters.previousSearch !== search || filters.previousStatus !== status) {
-    setFilters({
-      searchValue: search,
-      statusValue: status,
-      previousSearch: search,
-      previousStatus: status,
-    });
-  }
-
-  // Aplicar búsqueda y filtros después de 400 ms sin cambios.
   useEffect(() => {
+    const hasChanges = searchValue.trim() !== search || statusValue !== status;
+
+    if (!hasChanges) {
+      return;
+    }
+
     const timeout = window.setTimeout(() => {
-      const nextUrl = buildFilterUrl(searchValue, statusValue);
-
-      router.replace(nextUrl, {
-        scroll: false,
+      startTransition(() => {
+        router.replace(buildFilterUrl(searchValue, statusValue), {
+          scroll: false,
+        });
       });
-    }, 400);
+    }, 350);
 
-    return () => {
-      window.clearTimeout(timeout);
-    };
-  }, [searchValue, statusValue, router]);
+    return () => window.clearTimeout(timeout);
+  }, [searchValue, statusValue, search, status, router]);
 
   const startRecord = total === 0 ? 0 : (page - 1) * result.pageSize + 1;
-
   const endRecord = Math.min(page * result.pageSize, total);
 
   const hasActiveFilters = Boolean(searchValue.trim()) || statusValue !== "all";
 
-  function handleSearchChange(value: string) {
-    setFilters((current) => ({
-      ...current,
-      searchValue: value,
-    }));
-  }
-
-  function handleStatusChange(nextStatus: CustomerStatusFilter) {
-    setFilters((current) => ({
-      ...current,
-      statusValue: nextStatus,
-    }));
-  }
-
-  function handleClearSearch() {
-    setFilters((current) => ({
-      ...current,
-      searchValue: "",
-    }));
-  }
-
   function resetFilters() {
-    setFilters((current) => ({
-      ...current,
-      searchValue: "",
-      statusValue: "all",
-    }));
+    setSearchValue("");
+    setStatusValue("all");
   }
 
   return (
-    <Card className="overflow-hidden gap-0">
+    <Card className="overflow-hidden gap-0" aria-busy={isFiltering}>
       <CardHeader className="flex flex-col gap-3 border-b border-line-base lg:flex-row lg:items-center lg:justify-between">
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:flex-1">
           <div className="relative w-full lg:max-w-sm">
@@ -216,7 +184,7 @@ export function CustomersTable({
             <Input
               name="q"
               value={searchValue}
-              onChange={(event) => handleSearchChange(event.target.value)}
+              onChange={(event) => setSearchValue(event.target.value)}
               placeholder="Buscar por nombre, documento o teléfono..."
               className="px-10!"
               aria-label="Buscar clientes"
@@ -225,7 +193,7 @@ export function CustomersTable({
             {searchValue && (
               <button
                 type="button"
-                onClick={handleClearSearch}
+                onClick={() => setSearchValue("")}
                 className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-label transition-colors hover:bg-surface-accent hover:text-ink-heading"
                 aria-label="Limpiar búsqueda"
               >
@@ -239,7 +207,7 @@ export function CustomersTable({
               name="status"
               value={statusValue}
               onChange={(event) =>
-                handleStatusChange(event.target.value as CustomerStatusFilter)
+                setStatusValue(event.target.value as CustomerStatusFilter)
               }
               aria-label="Filtrar por estado"
               className={selectClassName}
@@ -263,9 +231,26 @@ export function CustomersTable({
             )}
           </div>
         </div>
+
+        <div
+          className="flex min-h-5 items-center gap-2 text-xs text-primary-600"
+          role="status"
+          aria-live="polite"
+        >
+          {isFiltering && (
+            <>
+              <LoaderCircle className="size-3.5 animate-spin" />
+              <span>Buscando clientes...</span>
+            </>
+          )}
+        </div>
       </CardHeader>
 
-      <CardContent className="p-0">
+      <CardContent
+        className={`p-0 transition-opacity duration-150 ${
+          isFiltering ? "opacity-60" : "opacity-100"
+        }`}
+      >
         <Table>
           <TableHeader>
             <TableRow>
@@ -454,7 +439,7 @@ export function CustomersTable({
           <Button
             variant="outline"
             size="sm"
-            disabled={page <= 1}
+            disabled={page <= 1 || isPending}
             render={
               page <= 1 ? undefined : (
                 <Link
@@ -480,7 +465,7 @@ export function CustomersTable({
           <Button
             variant="outline"
             size="sm"
-            disabled={page >= totalPages}
+            disabled={page >= totalPages || isPending}
             render={
               page >= totalPages ? undefined : (
                 <Link

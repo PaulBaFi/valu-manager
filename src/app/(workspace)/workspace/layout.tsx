@@ -1,29 +1,17 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { connection } from "next/server";
+
 import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-import { createClient } from "@/lib/supabase/server";
 import { WorkspaceSidebar } from "@/components/navigation/workspace-sidebar";
 import { WorkspaceTopbarActions } from "@/components/navigation/workspace-topbar-actions";
+
+import { getAuthenticatedContext } from "@/modules/identity/services/route-protection.service";
+
 import type { WorkspaceRole } from "@/components/navigation/workspace-navigation";
-
-interface Profile {
-  first_name: string | null;
-  last_name: string | null;
-}
-
-const validRoles: WorkspaceRole[] = [
-  "admin",
-  "receptionist",
-  "specialist",
-  "support",
-  "customer",
-];
 
 const rolePriority: WorkspaceRole[] = [
   "admin",
@@ -34,65 +22,25 @@ const rolePriority: WorkspaceRole[] = [
 ];
 
 async function WorkspaceShell({ children }: { children: React.ReactNode }) {
-  await connection();
+  const context = await getAuthenticatedContext();
 
-  const supabase = await createClient();
+  const userRole = rolePriority.find((role) => context.roles.includes(role));
 
-  const { data: claimsData, error: claimsError } =
-    await supabase.auth.getClaims();
-
-  const userId = claimsData?.claims?.sub;
-
-  if (claimsError || !userId) {
-    redirect("/login");
-  }
-
-  const [
-    { data: profile, error: profileError },
-    { data: userRoles, error: rolesError },
-  ] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("first_name, last_name")
-      .eq("id", userId)
-      .single<Profile>(),
-
-    supabase.from("user_roles").select("role_id").eq("user_id", userId),
-  ]);
-
-  if (profileError || rolesError || !userRoles?.length) {
-    redirect("/login?error=profile");
-  }
-
-  const roleIds = userRoles.map((item) => item.role_id);
-
-  const { data: roles, error: roleDetailsError } = await supabase
-    .from("roles")
-    .select("code, name")
-    .in("id", roleIds);
-
-  if (roleDetailsError || !roles?.length) {
-    redirect("/login?error=role");
-  }
-
-  const userRole = rolePriority.find((role) =>
-    roles.some((item) => item.code === role),
-  );
-
-  if (!userRole || !validRoles.includes(userRole)) {
-    redirect("/login?error=role");
+  if (!userRole) {
+    return null;
   }
 
   const fullName =
-    [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") ||
+    [context.firstName, context.lastName].filter(Boolean).join(" ") ||
     "Usuario";
-
-  const { data: userData } = await supabase.auth.getUser();
-  const email = userData.user?.email ?? "";
 
   return (
     <SidebarProvider>
-      <WorkspaceSidebar role={userRole} fullName={fullName} email={email} />
+      <WorkspaceSidebar
+        role={userRole}
+        fullName={fullName}
+        email={context.email}
+      />
 
       <SidebarInset className="bg-surface-base">
         <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-line-base bg-surface-base/95 px-4 backdrop-blur-sm">
@@ -103,7 +51,7 @@ async function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <WorkspaceTopbarActions
             role={userRole}
             fullName={fullName}
-            email={email}
+            email={context.email}
           />
         </header>
 
@@ -118,10 +66,14 @@ function WorkspaceFallback() {
     <div className="flex min-h-screen w-full bg-surface-base">
       <aside className="hidden w-64 shrink-0 border-r border-line-base bg-surface-card p-4 md:block">
         <div className="h-8 w-36 animate-pulse rounded-lg bg-surface-accent" />
+
         <div className="mt-6 space-y-2">
-          <div className="h-9 w-full animate-pulse rounded-xl bg-surface-accent/70" />
-          <div className="h-9 w-full animate-pulse rounded-xl bg-surface-accent/70" />
-          <div className="h-9 w-full animate-pulse rounded-xl bg-surface-accent/70" />
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div
+              key={index}
+              className="h-9 w-full animate-pulse rounded-xl bg-surface-accent/70"
+            />
+          ))}
         </div>
       </aside>
 
@@ -129,8 +81,18 @@ function WorkspaceFallback() {
         <header className="flex h-16 items-center border-b border-line-base bg-surface-base/95 px-4">
           <div className="size-8 animate-pulse rounded-lg bg-surface-accent" />
         </header>
-        <main className="flex-1 p-4 md:p-6 lg:p-8">
-          <div className="h-64 w-full animate-pulse rounded-2xl border border-line-base bg-surface-card" />
+
+        <main className="flex-1 space-y-5 p-4 md:p-6 lg:p-8">
+          <div className="h-9 w-64 animate-pulse rounded-lg bg-surface-accent" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-28 animate-pulse rounded-xl border border-line-base bg-surface-card"
+              />
+            ))}
+          </div>
+          <div className="h-72 animate-pulse rounded-xl border border-line-base bg-surface-card" />
         </main>
       </div>
     </div>

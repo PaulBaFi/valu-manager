@@ -16,7 +16,7 @@ export default function UnauthorizedPage() {
     <main className="flex min-h-screen items-center justify-center bg-surface-base p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="items-center text-center">
-          <div className="mb-3 flex size-14 items-center justify-center rounded-full bg-danger-50">
+          <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full bg-danger-50">
             <ShieldAlert className="size-7 text-danger-600" />
           </div>
 

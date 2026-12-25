@@ -1,13 +1,14 @@
+import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
-import { Plus, Repeat2, Users } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 
 import { CustomersTable } from "@/modules/customers/components/customers-table";
+import { CustomersRecurrentSummary } from "@/modules/customers/components/customers-recurrent-summary";
 import { getCustomers } from "@/modules/customers/services/customers.service";
-import { getRecurrentCustomersCount } from "@/modules/customers/services/customer-recurrence.service";
 
 import type { CustomerStatusFilter } from "@/modules/customers/types/customer.types";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,21 @@ function getStatusFilter(value?: string): CustomerStatusFilter {
   return "all";
 }
 
+function RecurrentSummaryFallback() {
+  return (
+    <Card>
+      <CardContent className="flex items-center gap-3">
+        <div className="size-11 animate-pulse rounded-xl bg-surface-accent" />
+
+        <div className="flex-1 space-y-2">
+          <div className="h-3 w-36 animate-pulse rounded bg-surface-accent" />
+          <div className="h-7 w-12 animate-pulse rounded bg-surface-accent" />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default async function CustomersPage({
   searchParams,
 }: CustomersPageProps) {
@@ -39,15 +55,12 @@ export default async function CustomersPage({
   const status = getStatusFilter(params.status);
   const page = Math.max(1, Number(params.page) || 1);
 
-  const [result, recurrentCustomersCount] = await Promise.all([
-    getCustomers({
-      search,
-      status,
-      page,
-      pageSize: 10,
-    }),
-    getRecurrentCustomersCount(),
-  ]);
+  const result = await getCustomers({
+    search,
+    status,
+    page,
+    pageSize: 10,
+  });
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
@@ -90,32 +103,9 @@ export default async function CustomersPage({
           </CardContent>
         </Card>
 
-        <Link
-          href="/workspace/customers/recurrent"
-          className="block rounded-xl transition-colors hover:border-primary-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-        >
-          <Card className="h-full transition-colors hover:bg-surface-accent/50">
-            <CardContent className="flex items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-xl bg-success-50 text-success-600">
-                <Repeat2 className="size-5" />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-ink-label">
-                  Clientes recurrentes
-                </p>
-
-                <p className="mt-1 text-2xl font-bold tabular-nums text-ink-heading">
-                  {recurrentCustomersCount}
-                </p>
-
-                <p className="mt-1 text-xs text-primary-600">
-                  Ver clientes recurrentes
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </Link>
+        <Suspense fallback={<RecurrentSummaryFallback />}>
+          <CustomersRecurrentSummary />
+        </Suspense>
       </div>
 
       <CustomersTable result={result} search={search} status={status} />
