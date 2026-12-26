@@ -26,10 +26,6 @@ export async function CustomersRecurrentSummary() {
             <p className="mt-1 text-2xl font-bold tabular-nums text-ink-heading">
               {total}
             </p>
-
-            <p className="mt-1 text-xs text-primary-600">
-              Ver clientes recurrentes
-            </p>
           </div>
         </CardContent>
       </Card>

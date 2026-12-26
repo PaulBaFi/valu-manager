@@ -1,12 +1,21 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveIdentity } from "./session-guard.service";
+import { requirePermission } from "./route-protection.service";
 
-import type { AdminUser, AdminUsersResult } from "../types/admin-users.types";
+import type {
+  AdminRoleOption,
+  AdminUser,
+  AdminUsersEmailFilter,
+  AdminUsersResult,
+  AdminUsersStatusFilter,
+} from "../types/admin-users.types";
 
 interface GetAdminUsersInput {
   search?: string;
+  role?: string;
+  status?: AdminUsersStatusFilter;
+  email?: AdminUsersEmailFilter;
   page?: number;
   pageSize?: number;
 }
@@ -16,216 +25,212 @@ interface ProfileRecord {
   first_name: string | null;
   last_name: string | null;
   phone: string | null;
-  is_active: boolean;
+  email: string | null;
+  email_confirmed_at: string | null;
+  is_active: boolean | null;
+  created_at: string | null;
 }
 
-interface RoleRecord {
+interface RoleRow {
+  id: string;
+  code: string;
+  name: string;
+}
+
+interface UserRoleRecord {
   user_id: string;
   roles: {
-    name: string;
     code: string;
+    name: string;
   } | null;
 }
 
 const DEFAULT_PAGE_SIZE = 10;
-const AUTH_PAGE_SIZE = 100;
+const MAX_PAGE_SIZE = 50;
+const MAX_SEARCH_LENGTH = 100;
 
-async function assertUsersViewPermission(
-  admin: ReturnType<typeof createAdminClient>,
-  userId: string,
-): Promise<void> {
-  const { data: assignments, error: assignmentsError } = await admin
-    .from("user_roles")
-    .select("role_id")
-    .eq("user_id", userId);
+function normalizeSearch(value: string): string {
+  return value
+    .trim()
+    .slice(0, MAX_SEARCH_LENGTH)
+    .replace(/[\\%_]/g, "");
+}
 
-  if (assignmentsError) {
-    throw new Error("No se pudieron verificar tus permisos.");
-  }
+function normalizeStatus(value?: string): AdminUsersStatusFilter {
+  if (value === "active" || value === "inactive") return value;
+  return "all";
+}
 
-  const roleIds = (assignments ?? []).map((item) => item.role_id);
-
-  if (roleIds.length === 0) {
-    throw new Error("No tienes permiso para consultar usuarios.");
-  }
-
-  const { data: roleRecords, error: rolesError } = await admin
-    .from("roles")
-    .select("code")
-    .in("id", roleIds);
-
-  if (rolesError) {
-    throw new Error("No se pudieron verificar tus permisos.");
-  }
-
-  if ((roleRecords ?? []).some((role) => role.code === "admin")) {
-    return;
-  }
-
-  const { data: rolePermissions, error: rolePermissionsError } = await admin
-    .from("role_permissions")
-    .select("permission_id")
-    .in("role_id", roleIds);
-
-  if (rolePermissionsError) {
-    throw new Error("No se pudieron verificar tus permisos.");
-  }
-
-  const permissionIds = (rolePermissions ?? []).map(
-    (item) => item.permission_id,
-  );
-
-  if (permissionIds.length === 0) {
-    throw new Error("No tienes permiso para consultar usuarios.");
-  }
-
-  const { data: permission, error: permissionError } = await admin
-    .from("permissions")
-    .select("id")
-    .eq("code", "users.view")
-    .in("id", permissionIds)
-    .maybeSingle();
-
-  if (permissionError || !permission) {
-    throw new Error("No tienes permiso para consultar usuarios.");
-  }
+function normalizeEmail(value?: string): AdminUsersEmailFilter {
+  if (value === "verified" || value === "pending") return value;
+  return "all";
 }
 
 export async function getAdminUsers({
   search = "",
+  role = "",
+  status = "all",
+  email = "all",
   page = 1,
   pageSize = DEFAULT_PAGE_SIZE,
 }: GetAdminUsersInput = {}): Promise<AdminUsersResult> {
-  // 1. Validar sesión, sesión activa y perfil habilitado.
-  const { userId } = await requireActiveIdentity();
+  // requirePermission valida identidad, sesión activa, perfil y permiso users.view.
+  await requirePermission("users.view");
 
-  // 2. Crear cliente administrativo exclusivamente en el servidor.
+  // El cliente administrativo se utiliza únicamente después de autorizar la operación.
   const admin = createAdminClient();
 
-  // 3. Verificar permiso antes de consultar usuarios.
-  await assertUsersViewPermission(admin, userId);
+  const { data: roleRows, error: roleError } = await admin
+    .from("roles")
+    .select("id, code, name")
+    .order("name", { ascending: true });
 
-  const normalizedSearch = search.trim().toLocaleLowerCase();
-  const matchingUsers: AdminUser[] = [];
+  if (roleError) {
+    throw new Error("No se pudieron consultar los roles disponibles.");
+  }
 
-  let authPage = 1;
+  const roles = (roleRows ?? []) as RoleRow[];
+  const roleOptions: AdminRoleOption[] = roles.map(({ code, name }) => ({
+    code,
+    name,
+  }));
 
-  // 4. Consultar usuarios de Supabase Auth por lotes.
-  while (true) {
-    const { data, error } = await admin.auth.admin.listUsers({
-      page: authPage,
-      perPage: AUTH_PAGE_SIZE,
-    });
+  const normalizedSearch = normalizeSearch(search);
+  const safeStatus = normalizeStatus(status);
+  const safeEmail = normalizeEmail(email);
+  const selectedRole = roles.find((item) => item.code === role);
+  const safeRole = selectedRole?.code ?? "";
+  const safePage = Math.max(1, Math.floor(page || 1));
+  const safePageSize = Math.min(
+    Math.max(1, Math.floor(pageSize || DEFAULT_PAGE_SIZE)),
+    MAX_PAGE_SIZE,
+  );
 
-    if (error) {
+  const selectFields = safeRole
+    ? "id, first_name, last_name, phone, email, email_confirmed_at, is_active, created_at, user_roles!inner(role_id)"
+    : "id, first_name, last_name, phone, email, email_confirmed_at, is_active, created_at";
+
+  const executePageQuery = async (pageNumber: number) => {
+    let query = admin.from("profiles").select(selectFields, { count: "exact" });
+
+    if (normalizedSearch) {
+      query = query.ilike("search_text", `%${normalizedSearch}%`);
+    }
+
+    if (safeStatus === "active") {
+      query = query.eq("is_active", true);
+    } else if (safeStatus === "inactive") {
+      query = query.eq("is_active", false);
+    }
+
+    if (safeEmail === "verified") {
+      query = query.not("email_confirmed_at", "is", null);
+    } else if (safeEmail === "pending") {
+      query = query.is("email_confirmed_at", null);
+    }
+
+    if (selectedRole) {
+      query = query.eq("user_roles.role_id", selectedRole.id);
+    }
+
+    const from = (pageNumber - 1) * safePageSize;
+
+    return query
+      .order("created_at", { ascending: false })
+      .range(from, from + safePageSize - 1);
+  };
+
+  let currentPage = safePage;
+  const {
+    data: initialProfileRows,
+    count,
+    error,
+  } = await executePageQuery(currentPage);
+
+  let profileRows = initialProfileRows;
+
+  if (error) {
+    throw new Error("No se pudo consultar el directorio de usuarios.");
+  }
+
+  const total = count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / safePageSize));
+
+  // Si la página solicitada dejó de existir, mostramos la última página válida.
+  if (currentPage > totalPages) {
+    currentPage = totalPages;
+
+    const result = await executePageQuery(currentPage);
+
+    if (result.error) {
       throw new Error("No se pudo consultar el directorio de usuarios.");
     }
 
-    const authUsers = data.users;
+    profileRows = result.data;
+  }
 
-    if (authUsers.length === 0) {
-      break;
-    }
+  const profiles = (profileRows ?? []) as unknown as ProfileRecord[];
+  const userIds = profiles.map((profile) => profile.id);
 
-    const userIds = authUsers.map((user) => user.id);
+  let userRoles: UserRoleRecord[] = [];
 
-    // 5. Consultar perfiles y roles.
-    const { data: profilesData, error: profilesError } = await admin
-      .from("profiles")
-      .select("id, first_name, last_name, phone, is_active")
-      .in("id", userIds);
-
-    if (profilesError) {
-      throw new Error("No se pudieron consultar los perfiles.");
-    }
-
-    const profiles = (profilesData ?? []) as ProfileRecord[];
-
-    const { data: rolesData, error: rolesError } = await admin
+  if (userIds.length > 0) {
+    const { data: roleAssignments, error: assignmentsError } = await admin
       .from("user_roles")
       .select("user_id, roles(name, code)")
       .in("user_id", userIds);
 
-    if (rolesError) {
-      throw new Error("No se pudieron consultar los roles.");
+    if (assignmentsError) {
+      throw new Error("No se pudieron consultar los roles de los usuarios.");
     }
 
-    const roles = (rolesData ?? []) as unknown as RoleRecord[];
-
-    const profilesById = new Map(
-      profiles.map((profile) => [profile.id, profile]),
-    );
-
-    const rolesByUserId = new Map<string, string[]>();
-
-    for (const assignment of roles) {
-      if (!assignment.roles) continue;
-
-      const currentRoles = rolesByUserId.get(assignment.user_id) ?? [];
-      currentRoles.push(assignment.roles.name);
-
-      rolesByUserId.set(assignment.user_id, currentRoles);
-    }
-
-    // 6. Construir resultados.
-    for (const authUser of authUsers) {
-      const profile = profilesById.get(authUser.id);
-
-      if (!profile) continue;
-
-      const firstName = profile.first_name ?? "";
-      const lastName = profile.last_name ?? "";
-      const email = authUser.email ?? "";
-      const phone = profile.phone ?? "";
-
-      const user: AdminUser = {
-        id: authUser.id,
-        email,
-        firstName,
-        lastName,
-        phone: profile.phone,
-        isActive: profile.is_active,
-        emailConfirmedAt: authUser.email_confirmed_at ?? null,
-        createdAt: authUser.created_at,
-        roles: rolesByUserId.get(authUser.id) ?? [],
-      };
-
-      const searchableText = [
-        email,
-        firstName,
-        lastName,
-        phone,
-        `${firstName} ${lastName}`,
-      ]
-        .join(" ")
-        .toLocaleLowerCase();
-
-      if (!normalizedSearch || searchableText.includes(normalizedSearch)) {
-        matchingUsers.push(user);
-      }
-    }
-
-    if (authUsers.length < AUTH_PAGE_SIZE) {
-      break;
-    }
-
-    authPage += 1;
+    userRoles = (roleAssignments ?? []) as unknown as UserRoleRecord[];
   }
 
-  // 7. Paginar resultados.
-  const safePage = Math.max(1, Math.floor(page));
-  const safePageSize = Math.min(Math.max(1, Math.floor(pageSize)), 50);
+  const rolesByUserId = new Map<string, { names: string[]; codes: string[] }>();
 
-  const total = matchingUsers.length;
-  const totalPages = Math.max(1, Math.ceil(total / safePageSize));
-  const currentPage = Math.min(safePage, totalPages);
-  const startIndex = (currentPage - 1) * safePageSize;
+  for (const assignment of userRoles) {
+    if (!assignment.roles) continue;
+
+    const current = rolesByUserId.get(assignment.user_id) ?? {
+      names: [],
+      codes: [],
+    };
+
+    current.names.push(assignment.roles.name);
+    current.codes.push(assignment.roles.code);
+    rolesByUserId.set(assignment.user_id, current);
+  }
+
+  const users: AdminUser[] = profiles.map((profile) => {
+    const assignedRoles = rolesByUserId.get(profile.id);
+
+    return {
+      id: profile.id,
+      email: profile.email ?? "",
+      firstName: profile.first_name ?? "",
+      lastName: profile.last_name ?? "",
+      phone: profile.phone,
+      isActive: Boolean(profile.is_active),
+      emailConfirmedAt: profile.email_confirmed_at,
+      createdAt: profile.created_at ?? "",
+      roles: assignedRoles?.names ?? [],
+      roleCodes: assignedRoles?.codes ?? [],
+    };
+  });
 
   return {
-    users: matchingUsers.slice(startIndex, startIndex + safePageSize),
+    users,
     total,
     page: currentPage,
     pageSize: safePageSize,
     totalPages,
+    roleOptions,
+    filters: {
+      search: normalizedSearch,
+      role: safeRole,
+      status: safeStatus,
+      email: safeEmail,
+    },
   };
 }

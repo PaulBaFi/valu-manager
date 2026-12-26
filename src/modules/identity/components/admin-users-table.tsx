@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-
+import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-
 import {
   AlertCircle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  LoaderCircle,
   Mail,
   MoreHorizontal,
   Phone,
@@ -19,8 +18,13 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import type { AdminUser } from "../types/admin-users.types";
+import type {
+  AdminUsersEmailFilter,
+  AdminUsersResult,
+  AdminUsersStatusFilter,
+} from "../types/admin-users.types";
 import { UserStatusFeedback, UserStatusToggle } from "./user-status-toggle";
 
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +35,6 @@ import {
   CardFooter,
   CardHeader,
 } from "@/components/ui/card";
-
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,7 +42,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -51,21 +53,16 @@ import {
 } from "@/components/ui/table";
 import { cn } from "cn";
 
-const PAGE_SIZE = 10;
-const DEBOUNCE_DELAY = 400;
+type AdminUsersTableProps = AdminUsersResult;
 
-type StatusFilter = "all" | "active" | "inactive";
-type EmailFilter = "all" | "verified" | "pending";
-
-interface AdminUsersTableProps {
-  users: AdminUser[];
-}
+const DEBOUNCE_DELAY = 350;
 
 const selectClassName =
-  "h-10 cursor-pointer rounded-xl border border-line-base bg-surface-card px-3 text-xs font-medium text-ink-heading shadow-[0_1px_2px_rgba(46,31,21,0.04)] transition-all duration-150 outline-none hover:border-line-accent hover:bg-surface-accent/60 focus-visible:border-primary-500 focus-visible:ring-4 focus-visible:ring-primary-100";
+  "h-10 cursor-pointer rounded-xl border border-line-base bg-surface-card px-3 text-xs font-medium text-ink-heading shadow-[0_1px_2px_rgba(46,31,21,0.04)] transition-all duration-150 outline-none hover:border-line-accent hover:bg-surface-accent/60 focus-visible:border-primary-500 focus-visible:ring-4 focus-visible:ring-primary-100 disabled:cursor-not-allowed disabled:opacity-60";
 
-function getInitials(firstName: string | null, lastName: string | null) {
+function getInitials(firstName: string, lastName: string) {
   const fullName = [firstName, lastName].filter(Boolean).join(" ");
+
   return (
     fullName
       .split(" ")
@@ -77,105 +74,118 @@ function getInitials(firstName: string | null, lastName: string | null) {
 }
 
 function formatDate(date: string) {
+  if (!date) return "—";
+
+  const parsed = new Date(date);
+
+  if (Number.isNaN(parsed.getTime())) return "—";
+
   return new Intl.DateTimeFormat("es-PE", {
     dateStyle: "medium",
-  }).format(new Date(date));
+  }).format(parsed);
 }
 
-export function AdminUsersTable({ users }: AdminUsersTableProps) {
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [emailFilter, setEmailFilter] = useState<EmailFilter>("all");
-  const [currentPage, setCurrentPage] = useState(1);
+export function AdminUsersTable({
+  users,
+  total,
+  page,
+  pageSize,
+  totalPages,
+  roleOptions,
+  filters,
+}: AdminUsersTableProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const queryString = searchParams.toString();
+
+  const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<UserStatusFeedback | null>(null);
 
+  // Sincroniza el valor local cuando se navega con atrás/adelante del navegador.
+  const [searchState, setSearchState] = useState({
+    value: filters.search,
+    serverValue: filters.search,
+  });
+
+  if (searchState.serverValue !== filters.search) {
+    setSearchState({
+      value: filters.search,
+      serverValue: filters.search,
+    });
+  }
+
+  const search = searchState.value;
+  const isSearchDebouncing = search.trim() !== filters.search;
+  const isBusy = isPending || isSearchDebouncing;
+
+  const replaceQuery = useCallback(
+    (updates: Record<string, string | null>, resetPage = true) => {
+      const params = new URLSearchParams(queryString);
+
+      for (const [key, value] of Object.entries(updates)) {
+        if (value) {
+          params.set(key, value);
+        } else {
+          params.delete(key);
+        }
+      }
+
+      if (resetPage) params.delete("page");
+
+      const query = params.toString();
+      const href = query ? `${pathname}?${query}` : pathname;
+
+      startTransition(() => {
+        router.replace(href, { scroll: false });
+      });
+    },
+    [pathname, queryString, router, startTransition],
+  );
+
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      setDebouncedSearch(search.trim().toLowerCase());
+    const normalizedSearch = search.trim();
+
+    if (normalizedSearch === filters.search) return;
+
+    const timeout = window.setTimeout(() => {
+      replaceQuery({ search: normalizedSearch || null });
     }, DEBOUNCE_DELAY);
 
-    return () => clearTimeout(timeout);
-  }, [search]);
+    return () => window.clearTimeout(timeout);
+  }, [search, filters.search, replaceQuery]);
 
-  const roleOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const user of users) {
-      for (const role of user.roles) {
-        if (role) {
-          map.set(role, role);
-        }
-      }
-    }
-    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
-  }, [users]);
-
-  function updateFilter<T>(setter: (value: T) => void, value: T) {
-    setter(value);
-    setCurrentPage(1);
+  function updateStatus(value: AdminUsersStatusFilter) {
+    replaceQuery({ status: value === "all" ? null : value });
   }
 
-  const filteredUsers = useMemo(() => {
-    return users.filter((user) => {
-      if (roleFilter !== "all") {
-        if (roleFilter === "none") {
-          if (user.roles.length > 0) return false;
-        } else if (!user.roles.includes(roleFilter)) {
-          return false;
-        }
-      }
+  function updateEmail(value: AdminUsersEmailFilter) {
+    replaceQuery({ email: value === "all" ? null : value });
+  }
 
-      if (statusFilter === "active" && !user.isActive) return false;
-      if (statusFilter === "inactive" && user.isActive) return false;
+  function updateRole(value: string) {
+    replaceQuery({ role: value === "all" ? null : value });
+  }
 
-      if (emailFilter === "verified" && !user.emailConfirmedAt) return false;
-      if (emailFilter === "pending" && user.emailConfirmedAt) return false;
-
-      if (!debouncedSearch) return true;
-
-      const searchableText = [
-        user.firstName,
-        user.lastName,
-        user.email,
-        user.phone,
-        ...user.roles,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      return searchableText.includes(debouncedSearch);
-    });
-  }, [users, debouncedSearch, roleFilter, statusFilter, emailFilter]);
-
-  const hasActiveFilters =
-    Boolean(search.trim()) ||
-    roleFilter !== "all" ||
-    statusFilter !== "all" ||
-    emailFilter !== "all";
-
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
-
-  const paginatedUsers = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredUsers.slice(start, start + PAGE_SIZE);
-  }, [filteredUsers, safePage]);
-
-  const startRecord =
-    filteredUsers.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
-
-  const endRecord = Math.min(safePage * PAGE_SIZE, filteredUsers.length);
+  function goToPage(nextPage: number) {
+    replaceQuery({ page: nextPage <= 1 ? null : String(nextPage) }, false);
+  }
 
   function resetFilters() {
-    setSearch("");
-    setDebouncedSearch("");
-    setRoleFilter("all");
-    setStatusFilter("all");
-    setEmailFilter("all");
-    setCurrentPage(1);
+    setSearchState({ value: "", serverValue: filters.search });
+    startTransition(() => {
+      router.replace(pathname, { scroll: false });
+    });
   }
+
+  const hasActiveFilters =
+    Boolean(filters.search) ||
+    Boolean(filters.role) ||
+    filters.status !== "all" ||
+    filters.email !== "all";
+
+  const startRecord = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endRecord = Math.min(page * pageSize, total);
 
   return (
     <>
@@ -218,18 +228,26 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
             <Input
               value={search}
               onChange={(event) => {
-                setSearch(event.target.value);
-                setCurrentPage(1);
+                setSearchState((current) => ({
+                  ...current,
+                  value: event.target.value,
+                }));
               }}
-              placeholder="Buscar por nombre, correo, teléfono o rol..."
+              placeholder="Buscar por nombre, correo o teléfono..."
               className="px-10!"
               aria-label="Buscar usuarios"
+              aria-describedby="users-search-status"
             />
 
             {search && (
               <button
                 type="button"
-                onClick={() => setSearch("")}
+                onClick={() =>
+                  setSearchState((current) => ({
+                    ...current,
+                    value: "",
+                  }))
+                }
                 className="absolute top-1/2 right-2.5 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-label transition-colors hover:bg-surface-accent hover:text-ink-heading"
                 aria-label="Limpiar búsqueda"
               >
@@ -240,32 +258,28 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              value={roleFilter}
-              onChange={(event) =>
-                updateFilter(setRoleFilter, event.target.value)
-              }
+              value={filters.role || "all"}
+              onChange={(event) => updateRole(event.target.value)}
               aria-label="Filtrar por rol"
               className={selectClassName}
+              disabled={isPending}
             >
               <option value="all">Todos los roles</option>
-              {roleOptions.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
+              {roleOptions.map((role) => (
+                <option key={role.code} value={role.code}>
+                  {role.name}
                 </option>
               ))}
-              <option value="none">Sin rol</option>
             </select>
 
             <select
-              value={statusFilter}
+              value={filters.status}
               onChange={(event) =>
-                updateFilter(
-                  setStatusFilter,
-                  event.target.value as StatusFilter,
-                )
+                updateStatus(event.target.value as AdminUsersStatusFilter)
               }
               aria-label="Filtrar por estado de cuenta"
               className={selectClassName}
+              disabled={isPending}
             >
               <option value="all">Todos los estados</option>
               <option value="active">Activos</option>
@@ -273,12 +287,13 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
             </select>
 
             <select
-              value={emailFilter}
+              value={filters.email}
               onChange={(event) =>
-                updateFilter(setEmailFilter, event.target.value as EmailFilter)
+                updateEmail(event.target.value as AdminUsersEmailFilter)
               }
               aria-label="Filtrar por verificación de correo"
               className={selectClassName}
+              disabled={isPending}
             >
               <option value="all">Correo: todos</option>
               <option value="verified">Verificados</option>
@@ -288,9 +303,10 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
             {hasActiveFilters && (
               <Button
                 type="button"
-                variant="destructive"
+                variant="outline"
                 size="sm"
                 onClick={resetFilters}
+                disabled={isPending}
                 className="h-10 rounded-xl px-3 text-xs"
               >
                 <RotateCcw className="size-3.5" />
@@ -298,9 +314,35 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
               </Button>
             )}
           </div>
+
+          <div
+            id="users-search-status"
+            role="status"
+            aria-live="polite"
+            className="flex min-h-5 items-center gap-2 text-xs text-ink-body lg:absolute lg:top-5 lg:left-[calc(50%-5rem)]"
+          >
+            {isBusy ? (
+              <>
+                <LoaderCircle className="size-3.5 animate-spin text-primary-600" />
+                <span>
+                  {isSearchDebouncing
+                    ? "Preparando búsqueda..."
+                    : "Actualizando usuarios..."}
+                </span>
+              </>
+            ) : (
+              <span className="sr-only">Listado actualizado</span>
+            )}
+          </div>
         </CardHeader>
 
-        <CardContent className="p-0">
+        <CardContent
+          className={cn(
+            "p-0 transition-opacity duration-150",
+            isBusy && "opacity-60",
+          )}
+          aria-busy={isBusy}
+        >
           <Table>
             <TableHeader>
               <TableRow>
@@ -315,8 +357,8 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
             </TableHeader>
 
             <TableBody>
-              {paginatedUsers.length > 0 ? (
-                paginatedUsers.map((user) => {
+              {users.length > 0 ? (
+                users.map((user) => {
                   const fullName =
                     [user.firstName, user.lastName].filter(Boolean).join(" ") ||
                     "Sin nombre";
@@ -454,7 +496,7 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
                               </DropdownMenuItem>
                             </DropdownMenuGroup>
 
-                            <div onClick={(e) => e.stopPropagation()}>
+                            <div onClick={(event) => event.stopPropagation()}>
                               <UserStatusToggle
                                 userId={user.id}
                                 isActive={user.isActive}
@@ -474,7 +516,7 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
                 })
               ) : (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={6} className="h-40 text-center">
+                  <TableCell colSpan={7} className="h-40 text-center">
                     <div className="flex flex-col items-center justify-center gap-1.5">
                       <Users className="size-7 text-ink-label opacity-70" />
                       <p className="text-sm font-medium text-ink-heading">
@@ -500,7 +542,7 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
             </span>{" "}
             de{" "}
             <span className="font-semibold text-ink-heading tabular-nums">
-              {filteredUsers.length}
+              {total}
             </span>{" "}
             usuarios
           </p>
@@ -510,8 +552,8 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={safePage <= 1}
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              disabled={page <= 1 || isBusy}
+              onClick={() => goToPage(page - 1)}
             >
               <ChevronLeft className="size-4" />
               Anterior
@@ -519,8 +561,7 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
 
             <span className="min-w-24 text-center text-xs text-ink-body">
               Página{" "}
-              <span className="font-semibold text-ink-heading">{safePage}</span>{" "}
-              de{" "}
+              <span className="font-semibold text-ink-heading">{page}</span> de{" "}
               <span className="font-semibold text-ink-heading">
                 {totalPages}
               </span>
@@ -530,10 +571,8 @@ export function AdminUsersTable({ users }: AdminUsersTableProps) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={safePage >= totalPages}
-              onClick={() =>
-                setCurrentPage((page) => Math.min(totalPages, page + 1))
-              }
+              disabled={page >= totalPages || isBusy}
+              onClick={() => goToPage(page + 1)}
             >
               Siguiente
               <ChevronRight className="size-4" />
