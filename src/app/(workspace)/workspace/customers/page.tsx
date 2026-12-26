@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import Link from "next/link";
 import { Plus, Users } from "lucide-react";
 
@@ -29,26 +28,23 @@ function getStatusFilter(value?: string): CustomerStatusFilter {
   return "all";
 }
 
-function RecurrentSummaryFallback() {
+function CustomersPageFallback() {
   return (
-    <Card>
-      <CardContent className="flex items-center gap-3">
-        <div className="size-11 animate-pulse rounded-xl bg-surface-accent" />
+    <div className="mx-auto w-full max-w-7xl space-y-6">
+      <div className="h-9 w-64 animate-pulse rounded-lg bg-surface-accent" />
 
-        <div className="flex-1 space-y-2">
-          <div className="h-3 w-36 animate-pulse rounded bg-surface-accent" />
-          <div className="h-7 w-12 animate-pulse rounded bg-surface-accent" />
-        </div>
-      </CardContent>
-    </Card>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="h-24 animate-pulse rounded-xl border border-line-base bg-surface-card" />
+        <div className="h-24 animate-pulse rounded-xl border border-line-base bg-surface-card" />
+      </div>
+
+      <div className="h-24 animate-pulse rounded-xl border border-line-base bg-surface-card" />
+      <div className="h-72 animate-pulse rounded-xl border border-line-base bg-surface-card" />
+    </div>
   );
 }
 
-export default async function CustomersPage({
-  searchParams,
-}: CustomersPageProps) {
-  await connection();
-
+async function CustomersPageContent({ searchParams }: CustomersPageProps) {
   const params = await searchParams;
 
   const search = params.q?.trim() ?? "";
@@ -103,12 +99,18 @@ export default async function CustomersPage({
           </CardContent>
         </Card>
 
-        <Suspense fallback={<RecurrentSummaryFallback />}>
-          <CustomersRecurrentSummary />
-        </Suspense>
+        <CustomersRecurrentSummary />
       </div>
 
       <CustomersTable result={result} search={search} status={status} />
     </div>
+  );
+}
+
+export default function CustomersPage(props: CustomersPageProps) {
+  return (
+    <Suspense fallback={<CustomersPageFallback />}>
+      <CustomersPageContent searchParams={props.searchParams} />
+    </Suspense>
   );
 }
