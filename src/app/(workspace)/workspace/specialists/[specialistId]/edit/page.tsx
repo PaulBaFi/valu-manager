@@ -41,8 +41,8 @@ export default async function EditSpecialistPage({
           email: s.email,
           employment_type: s.employment_type,
           bio: s.bio,
-          specialtyIds: detail.specialtyIds,
-          serviceIds: detail.serviceIds,
+          specialtyIds: detail.specialtyIds.map((item) => item.specialty_id),
+          serviceIds: detail.serviceIds.map((item) => item.service_id),
         }}
       />
     </div>

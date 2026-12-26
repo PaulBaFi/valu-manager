@@ -47,7 +47,6 @@ export async function getCustomerAppointments(
 
   let allowedAppointmentIds: string[] | null = null;
 
-  // Los especialistas solo pueden consultar citas que tengan asignadas.
   if (!canViewAllAppointments) {
     const { data: specialist, error: specialistError } = await admin
       .from("specialists")
@@ -65,28 +64,39 @@ export async function getCustomerAppointments(
 
     const { data: assignments, error: assignmentsError } = await admin
       .from("appointment_specialists")
-      .select(
-        "appointment_service_id, appointment_services!inner(appointment_id)",
-      )
+      .select("appointment_service_id")
       .eq("specialist_id", specialist.id);
 
     if (assignmentsError) {
       throw new Error("No se pudieron consultar las citas asignadas.");
     }
 
-    allowedAppointmentIds = [
+    const assignedServiceIds = [
       ...new Set(
         (assignments ?? [])
-          .map((assignment) => {
-            const service = assignment.appointment_services;
+          .map((item) => item.appointment_service_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
 
-            if (Array.isArray(service)) {
-              return service[0]?.appointment_id;
-            }
+    if (assignedServiceIds.length === 0) {
+      return null;
+    }
 
-            return service?.appointment_id;
-          })
-          .filter((id): id is string => typeof id === "string"),
+    const { data: assignedServices, error: assignedServicesError } = await admin
+      .from("appointment_services")
+      .select("id,appointment_id")
+      .in("id", assignedServiceIds);
+
+    if (assignedServicesError) {
+      throw new Error("No se pudieron verificar las citas asignadas.");
+    }
+
+    allowedAppointmentIds = [
+      ...new Set(
+        (assignedServices ?? [])
+          .map((item) => item.appointment_id)
+          .filter((id): id is string => Boolean(id)),
       ),
     ];
 
@@ -95,7 +105,6 @@ export async function getCustomerAppointments(
     }
   }
 
-  // Primero se comprueba que el usuario pueda consultar citas de este cliente.
   let appointmentsQuery = admin
     .from("appointments")
     .select(
@@ -123,15 +132,13 @@ export async function getCustomerAppointments(
     throw new Error("No se pudieron consultar las citas del cliente.");
   }
 
-  // No revelar datos del cliente a un especialista sin citas asignadas.
   if (!canViewAllAppointments && (!appointments || appointments.length === 0)) {
     return null;
   }
 
-  // Solo después de validar el acceso se consultan los datos del cliente.
   const { data: customer, error: customerError } = await admin
     .from("customers")
-    .select("id, first_name, last_name, phone, email, is_active")
+    .select("id,first_name,last_name,phone,email,is_active")
     .eq("id", customerId)
     .maybeSingle();
 
@@ -151,26 +158,43 @@ export async function getCustomerAppointments(
     };
   }
 
-  const appointmentIds = appointments.map((appointment) => appointment.id);
+  const appointmentIds = appointments.map((item) => item.id);
 
   const { data: appointmentServices, error: servicesError } = await admin
     .from("appointment_services")
-    .select("id, appointment_id, services(name)")
+    .select("id,appointment_id,service_id")
     .in("appointment_id", appointmentIds);
 
   if (servicesError) {
     throw new Error("No se pudieron consultar los servicios de las citas.");
   }
 
+  const serviceIds = [
+    ...new Set(
+      (appointmentServices ?? [])
+        .map((item) => item.service_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+
+  const { data: serviceCatalog, error: serviceCatalogError } =
+    serviceIds.length > 0
+      ? await admin.from("services").select("id,name").in("id", serviceIds)
+      : { data: [], error: null };
+
+  if (serviceCatalogError) {
+    throw new Error("No se pudo consultar el catálogo de servicios.");
+  }
+
   const appointmentServiceIds = (appointmentServices ?? []).map(
-    (service) => service.id,
+    (item) => item.id,
   );
 
   const { data: specialistAssignments, error: specialistsError } =
     appointmentServiceIds.length > 0
       ? await admin
           .from("appointment_specialists")
-          .select("appointment_service_id, specialists(first_name, last_name)")
+          .select("appointment_service_id,specialist_id")
           .in("appointment_service_id", appointmentServiceIds)
       : { data: [], error: null };
 
@@ -178,38 +202,59 @@ export async function getCustomerAppointments(
     throw new Error("No se pudieron consultar los especialistas.");
   }
 
+  const specialistIds = [
+    ...new Set(
+      (specialistAssignments ?? [])
+        .map((item) => item.specialist_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+
+  const { data: specialistRows, error: specialistRowsError } =
+    specialistIds.length > 0
+      ? await admin
+          .from("specialists")
+          .select("id,first_name,last_name")
+          .in("id", specialistIds)
+      : { data: [], error: null };
+
+  if (specialistRowsError) {
+    throw new Error("No se pudo consultar el directorio de especialistas.");
+  }
+
+  const serviceNameById = new Map(
+    (serviceCatalog ?? []).map((item) => [item.id, item.name]),
+  );
+
+  const specialistNameById = new Map(
+    (specialistRows ?? []).map((item) => [
+      item.id,
+      `${item.first_name} ${item.last_name}`.trim(),
+    ]),
+  );
+
   const result: CustomerAppointment[] = appointments.map((appointment) => {
-    const services = (appointmentServices ?? [])
-      .filter((service) => service.appointment_id === appointment.id)
-      .map((service) => {
-        const relation = service.services;
+    const appointmentServiceRows = (appointmentServices ?? []).filter(
+      (item) => item.appointment_id === appointment.id,
+    );
 
-        if (Array.isArray(relation)) {
-          return relation[0]?.name;
-        }
-
-        return relation?.name;
-      })
+    const services = appointmentServiceRows
+      .map((item) =>
+        item.service_id ? serviceNameById.get(item.service_id) : undefined,
+      )
       .filter((name): name is string => Boolean(name));
 
-    const serviceIds = (appointmentServices ?? [])
-      .filter((service) => service.appointment_id === appointment.id)
-      .map((service) => service.id);
+    const currentServiceIds = appointmentServiceRows.map((item) => item.id);
 
     const specialists = (specialistAssignments ?? [])
-      .filter((assignment) =>
-        serviceIds.includes(assignment.appointment_service_id ?? ""),
+      .filter((item) =>
+        currentServiceIds.includes(item.appointment_service_id ?? ""),
       )
-      .map((assignment) => {
-        const relation = assignment.specialists;
-        const specialist = Array.isArray(relation) ? relation[0] : relation;
-
-        if (!specialist) {
-          return null;
-        }
-
-        return `${specialist.first_name} ${specialist.last_name}`.trim();
-      })
+      .map((item) =>
+        item.specialist_id
+          ? specialistNameById.get(item.specialist_id)
+          : undefined,
+      )
       .filter((name): name is string => Boolean(name));
 
     return {

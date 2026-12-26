@@ -81,7 +81,9 @@ function PaymentCard({
       <CardHeader className="flex flex-col gap-3 border-b border-line-base sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
           <CardTitle className="text-base">
-            Pago {payment.payment_number || `#${payment.id.slice(0, 8)}`}
+            Pago{" "}
+            {payment.payment_number ??
+              (payment.id ? `#${payment.id.slice(0, 8)}` : "—")}
           </CardTitle>
 
           <p className="flex items-center gap-2 text-sm text-ink-body">
@@ -332,8 +334,11 @@ export function CustomerPayments({
 
         {filteredPayments.length > 0 ? (
           <div className="grid gap-4">
-            {filteredPayments.map((payment) => (
-              <PaymentCard key={payment.id} payment={payment} />
+            {filteredPayments.map((payment, index) => (
+              <PaymentCard
+                key={payment.id ?? payment.payment_number ?? `payment-${index}`}
+                payment={payment}
+              />
             ))}
           </div>
         ) : (
